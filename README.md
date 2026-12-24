@@ -27,7 +27,7 @@ actividad; si pasa, se reactivan desde la pestaña Actions.
 | [API oficial de Brawl Stars](https://developer.brawlstars.com) | Partidas de Ranked, clasificaciones y perfiles | Sí |
 | [Proxy de RoyaleAPI](https://docs.royaleapi.com/proxy.html) | Llamar a la API oficial sin IP fija | No |
 | [BrawlAPI](https://brawlapi.com) | Lista de brawlers y mapas | No |
-| CDN de [Brawlify](https://brawlify.com) | Retratos y planos | No |
+| CDN de [Brawlify](https://brawlify.com) | Retratos y planos, guardados en WebP en `public/img` | No |
 
 ## Cómo se calcula la nota
 
@@ -48,9 +48,11 @@ npm install
 npm start          # http://localhost:4200
 npm test
 npm run catalogo   # refresca brawlers y mapas desde BrawlAPI
+npm run imagenes   # descarga los retratos y planos que falten
 ```
 
-Al cambiar la temporada, si aún no hay datos reales, actualiza la lista de mapas en `scripts/catalogo.mjs`.
+Al cambiar la temporada, si aún no hay datos reales, actualiza la lista de mapas en `scripts/catalogo.mjs` y ejecuta
+`npm run catalogo` y `npm run imagenes`.
 
 ---
 

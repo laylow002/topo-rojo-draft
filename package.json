@@ -6,7 +6,8 @@
     "build": "ng build",
     "test": "vitest run",
     "catalogo": "node scripts/catalogo.mjs",
-    "recolectar": "node scripts/recolector.mjs"
+    "recolectar": "node scripts/recolector.mjs",
+    "imagenes": "node scripts/imagenes.mjs"
   },
   "private": true,
   "packageManager": "npm@11.21.3",
@@ -15,8 +16,7 @@
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
-    "@fontsource-variable/rubik": "^5.3.1",
-    "@fontsource/bowlby-one": "^5.3.1",
+    "@fontsource-variable/archivo": "^5.3.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -25,6 +25,7 @@
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.0",
     "prettier": "^3.8.1",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.2",
     "vitest": "^5.1.2"
   },

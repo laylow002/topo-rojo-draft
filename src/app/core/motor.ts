@@ -33,12 +33,14 @@ export class Motor {
   private readonly porModo = new Map<string, Map<number, Par>>();
   private readonly porMapa = new Map<string, { games: number; b: Map<number, Par> }>();
   private readonly fuerzas = new Map<string, Map<number, Fuerza>>();
-  private readonly duelos = new Map<string, number>();
+  private readonly duelos = new Map<number, number>();
+  private readonly nombres: Map<number, string>;
 
   constructor(
     readonly brawlers: Brawler[],
     private readonly stats: Stats | null = null,
   ) {
+    this.nombres = new Map(brawlers.map((b) => [b.id, b.name]));
     for (const b of brawlers) this.perfiles.set(b.id, perfil(b.name, b.cls));
     for (const m of stats?.maps ?? []) {
       const modo = this.porModo.get(m.mode) ?? new Map<number, Par>();
@@ -71,11 +73,12 @@ export class Motor {
   /** Ventaja de `a` contra `b`, sin contar lo buenos que son por separado. */
   contra(a: number, b: number): number {
     if (a > b) return -this.contra(b, a);
-    const k = `${a}-${b}`;
+    // Los identificadores son 16000000 + n, con n < 10000.
+    const k = (a % 10_000) * 10_000 + (b % 10_000);
     let v = this.duelos.get(k);
     if (v === undefined) {
       const base = duelo(this.perfiles.get(a)!, this.perfiles.get(b)!);
-      v = this.mezclar(this.stats?.vs[k], this.base(a) - this.base(b), base);
+      v = this.mezclar(this.stats?.vs[`${a}-${b}`], this.base(a) - this.base(b), base);
       this.duelos.set(k, v);
     }
     return v;
@@ -102,19 +105,13 @@ export class Motor {
   /** Mejores picks para el equipo `mios`, de mejor a peor. */
   recomendar(mapa: Mapa, mios: number[], suyos: number[], disponibles: Brawler[]): Recomendacion[] {
     const faltan = 3 - suyos.length;
+    const amenazas = disponibles.map((e) => ({ id: e.id, extra: Math.max(0, this.fuerza(e.id, mapa).valor) / 2 }));
     return disponibles
       .map((b) => {
         const f = this.fuerza(b.id, mapa);
         const contra = suyos.map((id) => ({ id, v: this.contra(b.id, id) }));
         const junto = mios.map((id) => ({ id, v: this.junto(b.id, id) }));
-        const peligros = faltan
-          ? disponibles
-              .filter((e) => e.id !== b.id)
-              .map((e) => ({ id: e.id, v: this.contra(e.id, b.id) + Math.max(0, this.fuerza(e.id, mapa).valor) / 2 }))
-              .sort((x, y) => y.v - x.v)
-              .slice(0, 5)
-          : [];
-        const riesgo = peligros.reduce((s, p) => s + p.v, 0) / 5;
+        const riesgo = faltan ? this.riesgo(b.id, amenazas) : 0;
         const suma = (xs: { v: number }[]) => xs.reduce((s, x) => s + x.v, 0);
         const valor = f.valor + suma(contra) + suma(junto) - RIESGO * riesgo * (Math.min(faltan, 2) / 2);
         return { brawler: b, valor, motivos: this.motivos(f, contra, junto, riesgo, faltan) };
@@ -132,6 +129,23 @@ export class Motor {
       })
       .sort((a, b) => b.valor - a.valor)
       .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor) }));
+  }
+
+  /** Media de los cinco peores counters que el rival aún puede sacar. */
+  private riesgo(id: number, amenazas: { id: number; extra: number }[]): number {
+    const peores = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
+    for (const a of amenazas) {
+      if (a.id === id) continue;
+      const v = this.contra(a.id, id) + a.extra;
+      if (v <= peores[4]) continue;
+      let i = 4;
+      while (i > 0 && peores[i - 1] < v) {
+        peores[i] = peores[i - 1];
+        i--;
+      }
+      peores[i] = v;
+    }
+    return peores.reduce((s, v) => s + Math.max(v, 0), 0) / 5;
   }
 
   private motivos(
@@ -166,7 +180,7 @@ export class Motor {
   }
 
   private nombre(id: number): string {
-    return this.brawlers.find((b) => b.id === id)?.name ?? '?';
+    return this.nombres.get(id) ?? '?';
   }
 
   private claveMapa(m: Mapa): string {

@@ -1,5 +1,5 @@
 import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { Datos, retrato } from '../core/datos';
+import { Datos, imagenDeReserva, retrato } from '../core/datos';
 import { Draft, MAX_BANS } from '../core/draft';
 import { clave } from '../core/rasgos';
 
@@ -25,6 +25,7 @@ export class Sugerencias {
   protected readonly datos = inject(Datos);
   protected readonly draft = inject(Draft);
   protected readonly retrato = retrato;
+  protected readonly reserva = imagenDeReserva;
   protected readonly clases = CLASES;
   protected readonly maxBans = MAX_BANS;
 

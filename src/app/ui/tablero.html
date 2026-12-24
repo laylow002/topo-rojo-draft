@@ -23,7 +23,7 @@
                 @if (id === null) {
                   <b>{{ turno(l.lado, $index) }}</b>
                 } @else {
-                  <img [src]="retrato(id)" alt="" width="80" height="80">
+                  <img [src]="retrato(id)" alt="" width="80" height="80" (error)="reserva($event)">
                 }
               </span>
               <span class="nombre">{{ id === null ? (esActivo(l.lado, $index) ? 'Elige' : '') : nombre(id) }}</span>
@@ -31,7 +31,7 @@
           }
         </div>
       }
-      <img class="plano" [src]="plano(m.id)" [alt]="'Plano de ' + m.name" width="230" height="350">
+      <img class="plano" [src]="plano(m.id)" [alt]="'Plano de ' + m.name" width="230" height="350" (error)="reserva($event)">
     </div>
   }
 
@@ -52,7 +52,7 @@
         <li>
           @if (id !== null) {
             <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)">
-              <img [src]="retrato(id)" alt="" width="44" height="44">
+              <img [src]="retrato(id)" alt="" width="44" height="44" (error)="reserva($event)">
             </button>
           }
         </li>
@@ -90,7 +90,7 @@
       @for (m of modoVisible()?.mapas; track m.id) {
         <li>
           <button type="button" [attr.aria-current]="draft.mapa()?.id === m.id" (click)="elegir(m)">
-            <img [src]="plano(m.id)" alt="" width="138" height="210" loading="lazy">
+            <img [src]="plano(m.id)" alt="" width="138" height="210" loading="lazy" (error)="reserva($event)">
             {{ m.name }}
           </button>
         </li>

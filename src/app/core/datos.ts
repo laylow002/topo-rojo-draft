@@ -20,8 +20,16 @@ const RANGOS = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Mítico', 'Leyenda', 'Mae
 export const nombreRango = (n: number) =>
   n >= 22 ? 'Pro' : `${RANGOS[Math.floor((n - 1) / 3)]} ${'I'.repeat(((n - 1) % 3) + 1)}`;
 
-export const retrato = (id: number) => `https://cdn.brawlify.com/brawlers/borderless/${id}.png`;
-export const plano = (id: number) => `https://cdn.brawlify.com/maps/regular/${id}.png`;
+const CDN = 'https://cdn.brawlify.com';
+export const retrato = (id: number) => `img/b/${id}.webp`;
+export const plano = (id: number) => `img/m/${id}.webp`;
+
+/** Si un brawler o mapa es más nuevo que la última versión de la web, su imagen sale de la CDN. */
+export function imagenDeReserva(e: Event): void {
+  const img = e.target as HTMLImageElement;
+  const [, tipo, id] = /img\/([bm])\/(\d+)\.webp$/.exec(img.src) ?? [];
+  if (id) img.src = tipo === 'b' ? `${CDN}/brawlers/borderless/${id}.png` : `${CDN}/maps/regular/${id}.png`;
+}
 
 const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s&.-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 

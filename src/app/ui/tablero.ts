@@ -1,5 +1,5 @@
 import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { Datos, MODOS, plano, retrato } from '../core/datos';
+import { Datos, imagenDeReserva, MODOS, plano, retrato } from '../core/datos';
 import { Draft, MAX_BANS } from '../core/draft';
 import { Lado, Mapa } from '../core/tipos';
 
@@ -12,6 +12,7 @@ export class Tablero {
   protected readonly draft = inject(Draft);
   protected readonly plano = plano;
   protected readonly retrato = retrato;
+  protected readonly reserva = imagenDeReserva;
   protected readonly lados: { lado: Lado; nombre: string }[] = [
     { lado: 'azul', nombre: 'Tu equipo' },
     { lado: 'rojo', nombre: 'Rival' },

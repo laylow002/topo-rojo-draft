@@ -16,7 +16,7 @@
       @for (r of destacados(); track r.brawler.id) {
         <li>
           <button type="button" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
-            <img [src]="retrato(r.brawler.id)" alt="" width="64" height="64">
+            <img [src]="retrato(r.brawler.id)" alt="" width="64" height="64" (error)="reserva($event)">
             <span class="quien">
               <strong>{{ r.brawler.name }}</strong>
               <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
@@ -74,7 +74,7 @@
       @for (r of lista(); track r.brawler.id) {
         <li>
           <button type="button" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
-            <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy">
+            <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">
             <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
             <span class="nombre">{{ r.brawler.name }}</span>
           </button>
