@@ -1,0 +1,39 @@
+<header class="cabecera">
+  <h1><img src="topo.svg" alt="" width="52" height="52">Topo Rojo <span>Draft</span></h1>
+  @if (datos.listo()) {
+    @if (fuente(); as f) {
+      <p class="fuente">{{ f }}</p>
+    } @else {
+      <details class="fuente">
+        <summary>Modelo base, sin partidas todavía</summary>
+        <p>
+          Las notas salen de los roles de cada brawler, el terreno del mapa y el modo. No son porcentajes de
+          victoria: se sustituirán por datos de partidas reales cuando empiecen a recogerse.
+        </p>
+      </details>
+    }
+  }
+</header>
+
+@if (datos.listo()) {
+  <main class="mesa">
+    <app-tablero />
+    <app-sugerencias />
+  </main>
+} @else if (datos.error()) {
+  <main class="aviso">
+    <p>No se ha podido cargar la lista de brawlers.</p>
+    <button type="button" class="boton principal" (click)="datos.cargar()">Reintentar</button>
+  </main>
+} @else {
+  <main class="aviso"><p>Cargando brawlers…</p></main>
+}
+
+<footer class="pie">
+  <p>
+    Este contenido no es oficial y no está respaldado por Supercell. Más información en la
+    <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener">política de contenido de fans</a>.
+    Catálogo de <a href="https://brawlapi.com" target="_blank" rel="noopener">BrawlAPI</a> e imágenes de
+    <a href="https://brawlify.com" target="_blank" rel="noopener">Brawlify</a>.
+  </p>
+</footer>

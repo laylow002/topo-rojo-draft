@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "angular",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/topo-rojo-draft/browser",
+  "rewrites": [
+    {
+      "source": "/datos/stats.json",
+      "destination": "https://raw.githubusercontent.com/laylow002/topo-rojo-draft/datos/stats.json"
+    }
+  ]
+}

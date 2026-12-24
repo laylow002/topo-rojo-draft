@@ -1,0 +1,58 @@
+# Topo Rojo Draft
+
+Ayudante de draft para Ranked de Brawl Stars. Eliges mapa, marcas baneos y picks en el orden 1-2-2-1, y te dice qué
+brawler conviene en cada momento y por qué.
+
+Hecho con Angular. Es gratis de alojar: la web va en Vercel y la recogida de datos en GitHub Actions.
+
+## Activar los datos reales
+
+Sin clave de la API, la app usa un **modelo base**: roles de cada brawler, terreno del mapa y modo de juego. Son
+estimaciones a mano, no porcentajes de victoria. Para usar partidas reales:
+
+1. Entra en [developer.brawlstars.com](https://developer.brawlstars.com), crea una clave y pon como IP permitida
+   `45.79.218.79`, la del proxy de RoyaleAPI. Hace falta porque GitHub y Vercel no tienen IP fija.
+2. En GitHub: **Settings → Secrets and variables → Actions → New repository secret**, con el nombre `BRAWL_API_TOKEN`.
+3. En **Actions → Actualizar datos → Run workflow**, lanza la primera recogida. Después se repite cada 6 horas.
+4. Opcional: añade la misma variable `BRAWL_API_TOKEN` en Vercel y vuelve a desplegar. Activa la búsqueda por tag, que
+   limita las recomendaciones a tus brawlers de nivel 11.
+
+La clave nunca llega al navegador. GitHub pausa las tareas programadas de los repositorios públicos tras 60 días sin
+actividad; si pasa, se reactivan desde la pestaña Actions.
+
+## De dónde salen los datos
+
+| Fuente | Para qué | Clave |
+| --- | --- | --- |
+| [API oficial de Brawl Stars](https://developer.brawlstars.com) | Partidas de Ranked, clasificaciones y perfiles | Sí |
+| [Proxy de RoyaleAPI](https://docs.royaleapi.com/proxy.html) | Llamar a la API oficial sin IP fija | No |
+| [BrawlAPI](https://brawlapi.com) | Lista de brawlers y mapas | No |
+| CDN de [Brawlify](https://brawlify.com) | Retratos y planos | No |
+
+## Cómo se calcula la nota
+
+Cada brawler parte de su fuerza en el mapa. Se suma lo que gana o pierde contra cada rival y junto a cada aliado, y se
+resta el riesgo de que el rival, si aún le quedan picks, saque un counter. 50 es un pick neutro.
+
+Con pocas partidas manda el modelo base y con muchas mandan los datos. Las partidas pierden la mitad de su peso cada 7
+días, para seguir los cambios de meta. Solo cuentan las de rango medio Leyenda I o superior.
+
+- `src/app/core/motor.ts`: el cálculo.
+- `src/app/core/rasgos.ts`: el modelo base. Aquí se ajusta un brawler o un mapa.
+- `scripts/recolector.mjs`: la recogida de partidas. Guarda recuentos, sin tags ni nombres de jugadores.
+
+## Desarrollo
+
+```bash
+npm install
+npm start          # http://localhost:4200
+npm test
+npm run catalogo   # refresca brawlers y mapas desde BrawlAPI
+```
+
+Al cambiar la temporada, si aún no hay datos reales, actualiza la lista de mapas en `scripts/catalogo.mjs`.
+
+---
+
+Este contenido no es oficial y no está respaldado por Supercell. Más información en la
+[política de contenido de fans](https://supercell.com/en/fan-content-policy/).

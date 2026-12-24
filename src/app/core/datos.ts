@@ -1,0 +1,84 @@
+import { computed, Injectable, signal } from '@angular/core';
+import { Motor } from './motor';
+import { clave } from './rasgos';
+import { Brawler, Catalogo, Mapa, Stats } from './tipos';
+
+/** Con menos partidas, un mapa no entra en la lista por datos. */
+const MIN_PARTIDAS_MAPA = 30;
+
+export const MODOS: Record<string, string> = {
+  gemGrab: 'Atrapagemas',
+  brawlBall: 'Balón Brawl',
+  knockout: 'Noqueo',
+  hotZone: 'Zona Restringida',
+  heist: 'Atraco',
+  bounty: 'Caza Estelar',
+  brawlHockey: 'Hockey Brawl',
+};
+
+const RANGOS = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Mítico', 'Leyenda', 'Maestro'];
+export const nombreRango = (n: number) =>
+  n >= 22 ? 'Pro' : `${RANGOS[Math.floor((n - 1) / 3)]} ${'I'.repeat(((n - 1) % 3) + 1)}`;
+
+export const retrato = (id: number) => `https://cdn.brawlify.com/brawlers/borderless/${id}.png`;
+export const plano = (id: number) => `https://cdn.brawlify.com/maps/regular/${id}.png`;
+
+const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s&.-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+
+@Injectable({ providedIn: 'root' })
+export class Datos {
+  private readonly catalogo = signal<Catalogo | null>(null);
+  readonly stats = signal<Stats | null>(null);
+  readonly error = signal(false);
+  readonly listo = computed(() => this.catalogo() !== null);
+
+  readonly brawlers = computed<Brawler[]>(() => {
+    const base = this.catalogo()?.brawlers ?? [];
+    const conocidos = new Set(base.map((b) => b.id));
+    const nuevos = Object.entries(this.stats()?.brawlers ?? {})
+      .filter(([id]) => !conocidos.has(+id))
+      .map(([id, name]) => ({ id: +id, name: titulo(name), cls: '' }));
+    return [...base, ...nuevos].sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  /** Mapas de la rotación: los que se están jugando si hay datos; si no, los del catálogo. */
+  readonly mapas = computed<Mapa[]>(() => {
+    const catalogo = this.catalogo()?.maps ?? [];
+    const vistos = new Map<string, Mapa & { games: number }>();
+    for (const m of this.stats()?.maps ?? []) {
+      const k = `${m.mode}:${clave(m.name)}`;
+      const previo = vistos.get(k);
+      const conocido = catalogo.find((c) => c.mode === m.mode && clave(c.name) === clave(m.name));
+      vistos.set(k, {
+        id: conocido?.id ?? m.id,
+        name: conocido?.name ?? m.name,
+        mode: m.mode,
+        games: m.games + (previo?.games ?? 0),
+      });
+    }
+    const jugados = [...vistos.values()].filter((m) => m.games >= MIN_PARTIDAS_MAPA);
+    return jugados.length >= 6 ? jugados.sort((a, b) => a.name.localeCompare(b.name)) : catalogo;
+  });
+
+  readonly motor = computed(() => new Motor(this.brawlers(), this.stats()));
+
+  async cargar(): Promise<void> {
+    this.error.set(false);
+    try {
+      const [catalogo, stats] = await Promise.all([
+        this.json<Catalogo>('data/catalogo.json'),
+        this.json<Stats>('datos/stats.json').catch(() => null),
+      ]);
+      if (stats?.v === 1) this.stats.set(stats);
+      this.catalogo.set(catalogo);
+    } catch {
+      this.error.set(true);
+    }
+  }
+
+  private async json<T>(url: string): Promise<T> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return res.json();
+  }
+}

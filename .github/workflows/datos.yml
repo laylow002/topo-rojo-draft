@@ -1,0 +1,55 @@
+name: Actualizar datos
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos
+
+jobs:
+  recoger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BRAWL_API_TOKEN: ${{ secrets.BRAWL_API_TOKEN }}
+    steps:
+      - name: Comprobar la clave
+        id: clave
+        run: |
+          if [ -z "$BRAWL_API_TOKEN" ]; then
+            echo "::notice::Falta el secreto BRAWL_API_TOKEN. La app sigue con el modelo base."
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.clave.outputs.ok
+      - uses: actions/setup-node@v4
+        if: steps.clave.outputs.ok
+        with:
+          node-version: 24
+      - name: Recuperar los datos anteriores
+        if: steps.clave.outputs.ok
+        run: |
+          mkdir -p datos
+          if git ls-remote --exit-code origin refs/heads/datos >/dev/null; then
+            git fetch --depth=1 origin datos
+            git show FETCH_HEAD:estado.json > datos/estado.json
+          fi
+      - name: Recoger partidas
+        if: steps.clave.outputs.ok
+        run: node scripts/recolector.mjs
+      - name: Publicar en la rama datos
+        if: steps.clave.outputs.ok
+        run: |
+          cd datos
+          git init -q -b datos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add estado.json stats.json
+          git commit -qm "Datos $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos

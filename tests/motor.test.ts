@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import catalogo from '../public/data/catalogo.json';
+import { Motor } from '../src/app/core/motor';
+import { clave, perfil } from '../src/app/core/rasgos';
+import { Mapa, Stats } from '../src/app/core/tipos';
+
+const { brawlers, maps } = catalogo;
+const id = (n: string) => brawlers.find((b) => b.name === n)!.id;
+const mapa = (n: string) => maps.find((m) => m.name === n)! as Mapa;
+const puesto = (lista: { brawler: { name: string } }[], n: string) => lista.findIndex((r) => r.brawler.name === n);
+
+function stats(parcial: Partial<Stats>): Stats {
+  return { v: 1, updatedAt: '', since: '', games: 0, minRank: 16, brawlers: {}, maps: [], syn: {}, vs: {}, ...parcial };
+}
+
+describe('modelo base', () => {
+  const motor = new Motor(brawlers);
+
+  it('conoce a todos los brawlers del catálogo', () => {
+    // Sin entrada propia se usa el perfil genérico de la clase: con una clase inventada saldría vacío.
+    const sin = brawlers.filter((b) => perfil(b.name, 'Ninguna').rasgos.size === 0).map((b) => b.name);
+    expect(sin).toEqual([]);
+  });
+
+  it('prefiere snipers en mapas abiertos de Caza Estelar y dps en Atraco', () => {
+    const estrella = motor.recomendar(mapa('Shooting Star'), [], [], brawlers);
+    expect(puesto(estrella, 'Piper')).toBeLessThan(puesto(estrella, 'Bull'));
+    const atraco = motor.recomendar(mapa('Hot Potato'), [], [], brawlers);
+    expect(puesto(atraco, 'Colt')).toBeLessThan(puesto(atraco, 'Piper'));
+  });
+
+  it('sube los antitanques cuando el rival lleva tanques', () => {
+    const m = mapa('Center Stage');
+    const antes = motor.recomendar(m, [], [], brawlers);
+    const despues = motor.recomendar(m, [], [id('Bull'), id('Frank')], brawlers);
+    const nota = (l: typeof antes, n: string) => l.find((r) => r.brawler.name === n)!.nota;
+    expect(nota(despues, 'Shelly')).toBeGreaterThan(nota(antes, 'Shelly'));
+  });
+
+  it('los duelos son antisimétricos y la ventaja suma 100 %', () => {
+    expect(motor.contra(id('Edgar'), id('Tick'))).toBeCloseTo(-motor.contra(id('Tick'), id('Edgar')));
+    const a = [id('Piper'), id('Poco'), id('Bull')];
+    const b = [id('Edgar'), id('Tick'), id('Gale')];
+    const m = mapa('Hideout');
+    expect(motor.ventaja(a, b, m) + motor.ventaja(b, a, m)).toBeCloseTo(1);
+  });
+});
+
+describe('con estadísticas', () => {
+  const m = mapa('Hideout');
+
+  it('los datos mandan cuando hay muchas partidas y apenas pesan con pocas', () => {
+    const con = (g: number, w: number) =>
+      new Motor(brawlers, stats({ maps: [{ ...m, games: g * 2, b: { [id('Bull')]: [g, w] } }] })).fuerza(id('Bull'), m);
+    expect(con(5000, 3000).valor).toBeCloseTo(Math.log(0.6 / 0.4), 1);
+    const base = new Motor(brawlers).fuerza(id('Bull'), m).valor;
+    expect(Math.abs(con(3, 3).valor - base)).toBeLessThan(0.15);
+  });
+
+  it('aprende un counter que contradice al modelo base', () => {
+    const [a, b] = [id('Tick'), id('Edgar')].sort((x, y) => x - y);
+    const ganaTick: [number, number] = a === id('Tick') ? [4000, 2600] : [4000, 1400];
+    const motor = new Motor(brawlers, stats({ vs: { [`${a}-${b}`]: ganaTick } }));
+    expect(new Motor(brawlers).contra(id('Tick'), id('Edgar'))).toBeLessThan(0);
+    expect(motor.contra(id('Tick'), id('Edgar'))).toBeGreaterThan(0.4);
+  });
+
+  it('une los identificadores repetidos de un mismo mapa', () => {
+    const b = { [id('Piper')]: [10, 6] as [number, number] };
+    const motor = new Motor(brawlers, stats({ maps: [{ ...m, games: 10, b }, { ...m, id: 1, name: 'HIDEOUT', games: 10, b }] }));
+    expect(motor.partidas(m)).toBe(20);
+    expect(motor.fuerza(id('Piper'), m).partidas).toBe(20);
+  });
+});
+
+it('normaliza nombres con signos', () => {
+  expect(clave('Mr. P')).toBe(clave('MR. P'));
+  expect(clave("Belle's Rock")).toBe(clave('Belles Rock'));
+});

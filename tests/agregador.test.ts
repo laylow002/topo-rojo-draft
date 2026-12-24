@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error módulo JS sin tipos
+import { acumular, envejecer, estadoVacio, leerFecha, normalizar, publicar } from '../scripts/agregador.mjs';
+
+const AHORA = new Date('2026-12-25T12:00:00Z');
+
+function partida(cambios: Record<string, unknown> = {}, hora = '20261225T100000.000Z') {
+  const jugador = (tag: string, brawler: number, rango = 19) => ({ tag, name: tag, brawler: { id: brawler, name: `B${brawler}`, power: 11, trophies: rango } });
+  return {
+    battleTime: hora,
+    event: { id: 15000022, mode: 'bounty', map: 'Hideout' },
+    battle: {
+      mode: 'bounty', type: 'soloRanked', result: 'victory',
+      teams: [[jugador('#A', 1), jugador('#B', 2), jugador('#C', 3)], [jugador('#D', 4), jugador('#E', 5), jugador('#F', 6)]],
+      ...cambios,
+    },
+  };
+}
+
+describe('recolector', () => {
+  it('cuenta una vez la misma partida vista desde los dos equipos', () => {
+    const e = estadoVacio();
+    expect(acumular(e, normalizar(partida(), '#A', 16, AHORA))).toBe(true);
+    expect(acumular(e, normalizar(partida({ result: 'defeat' }), '#D', 16, AHORA))).toBe(false);
+    const mapa = e.maps['bounty:hideout'];
+    expect(e.games).toBe(1);
+    expect(mapa.b[1]).toEqual([1, 1]);
+    expect(mapa.b[4]).toEqual([1, 0]);
+    expect(e.syn['1-2']).toEqual([1, 1]);
+    expect(e.vs['1-4']).toEqual([1, 1]);
+  });
+
+  it('asigna bien al ganador cuando pierde el jugador consultado', () => {
+    const e = estadoVacio();
+    acumular(e, normalizar(partida({ result: 'defeat' }), '#A', 16, AHORA));
+    expect(e.maps['bounty:hideout'].b[4]).toEqual([1, 1]);
+    expect(e.vs['1-4']).toEqual([1, 0]);
+  });
+
+  it('descarta lo que no es Ranked, empates, rangos bajos y partidas viejas', () => {
+    expect(normalizar(partida({ type: 'ranked' }), '#A', 16, AHORA)).toBeNull();
+    expect(normalizar(partida({ result: 'draw' }), '#A', 16, AHORA)).toBeNull();
+    expect(normalizar(partida(), '#A', 20, AHORA)).toBeNull();
+    expect(normalizar(partida({}, '20261201T100000.000Z'), '#A', 16, AHORA)).toBeNull();
+    expect(normalizar({ battle: { type: 'soloRanked', players: [] } }, '#A', 16, AHORA)).toBeNull();
+  });
+
+  it('resta peso a lo antiguo y no publica huellas', () => {
+    const e = estadoVacio();
+    acumular(e, normalizar(partida(), '#A', 16, AHORA));
+    e.updatedAt = AHORA.toISOString();
+    envejecer(e, new Date(AHORA.getTime() + 7 * 86_400_000));
+    expect(e.maps['bounty:hideout'].b[1][0]).toBeCloseTo(0.5);
+    expect(Object.keys(e.seen)).toHaveLength(0);
+    const pub = publicar(e, 16);
+    expect(pub).not.toHaveProperty('seen');
+    expect(JSON.stringify(pub)).not.toContain('#A');
+  });
+
+  it('lee la fecha de la API', () => {
+    expect(leerFecha('20261224T183005.000Z')?.toISOString()).toBe('2026-12-24T18:30:05.000Z');
+  });
+});

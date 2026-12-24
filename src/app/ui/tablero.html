@@ -1,0 +1,100 @@
+<section class="tablero" aria-label="Draft">
+  @if (draft.mapa(); as m) {
+    <button type="button" class="mapa" (click)="abrir()">
+      <span><small>{{ modo(m.mode) }}</small>{{ m.name }}</span>
+      <em>Cambiar mapa</em>
+    </button>
+
+    <div class="campo">
+      @for (l of lados; track l.lado) {
+        <div class="equipo" [class]="l.lado">
+          <h2>{{ l.nombre }}</h2>
+          @for (id of equipo(l.lado); track $index) {
+            <button
+              type="button"
+              class="hueco"
+              [class.activo]="esActivo(l.lado, $index)"
+              [attr.aria-label]="
+                id === null ? l.nombre + ': hueco ' + turno(l.lado, $index) : 'Quitar ' + nombre(id) + ' de ' + l.nombre
+              "
+              (click)="draft.tocarHueco(l.lado, $index)"
+            >
+              <span class="madriguera">
+                @if (id === null) {
+                  <b>{{ turno(l.lado, $index) }}</b>
+                } @else {
+                  <img [src]="retrato(id)" alt="" width="80" height="80">
+                }
+              </span>
+              <span class="nombre">{{ id === null ? (esActivo(l.lado, $index) ? 'Elige' : '') : nombre(id) }}</span>
+            </button>
+          }
+        </div>
+      }
+      <img class="plano" [src]="plano(m.id)" [alt]="'Plano de ' + m.name" width="230" height="350">
+    </div>
+  }
+
+  <div class="balanza" [class.vacia]="porcentaje() === null">
+    @if (porcentaje(); as p) {
+      <p><b>{{ p }} %</b><span>Ventaja estimada</span><b>{{ 100 - p }} %</b></p>
+      <div class="barra"><i [style.width.%]="p"></i></div>
+    } @else {
+      <p><span>La ventaja sale cuando los picks están igualados</span></p>
+      <div class="barra"></div>
+    }
+  </div>
+
+  <div class="bans">
+    <h2>Baneos</h2>
+    <ul>
+      @for (id of huecosBan(); track $index) {
+        <li>
+          @if (id !== null) {
+            <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)">
+              <img [src]="retrato(id)" alt="" width="44" height="44">
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+
+  <div class="mandos">
+    <fieldset>
+      <legend>Empieza</legend>
+      @for (l of lados; track l.lado) {
+        <label [class]="l.lado">
+          <input type="radio" name="primero" [checked]="draft.primero() === l.lado" (change)="draft.primero.set(l.lado)">
+          {{ l.nombre }}
+        </label>
+      }
+    </fieldset>
+    <button type="button" class="boton" [disabled]="!draft.puedeDeshacer()" (click)="draft.deshacer()">Deshacer</button>
+    <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
+  </div>
+</section>
+
+<dialog #dialogo class="selector" aria-labelledby="titulo-mapas" (click)="cerrarFuera($event)">
+  <div>
+    <header>
+      <h2 id="titulo-mapas">Elige mapa</h2>
+      <form method="dialog"><button class="boton">Cerrar</button></form>
+    </header>
+    <div class="fichas">
+      @for (g of modos(); track g.modo) {
+        <button type="button" [attr.aria-pressed]="modoVisible().modo === g.modo" (click)="verModo(g.modo)">{{ g.nombre }}</button>
+      }
+    </div>
+    <ul class="mapas">
+      @for (m of modoVisible()?.mapas; track m.id) {
+        <li>
+          <button type="button" [attr.aria-current]="draft.mapa()?.id === m.id" (click)="elegir(m)">
+            <img [src]="plano(m.id)" alt="" width="138" height="210" loading="lazy">
+            {{ m.name }}
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+</dialog>

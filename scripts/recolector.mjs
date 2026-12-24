@@ -1,0 +1,121 @@
+// Recoge partidas de Ranked de la API oficial de Brawl Stars y actualiza las estadísticas.
+//
+// Variables:
+//   BRAWL_API_TOKEN  clave de https://developer.brawlstars.com (obligatoria)
+//   BRAWL_API_BASE   por defecto el proxy de RoyaleAPI, que tiene IP fija (45.79.218.79)
+//   MAX_JUGADORES    jugadores consultados por ejecución (2500)
+//   MAX_MINUTOS      tiempo máximo de recogida (15)
+//   MIN_RANK         rango medio mínimo de la partida (16 = Leyenda I, 19 = Maestro I)
+//   DIR_DATOS        carpeta con estado.json y stats.json (datos)
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as esperar } from 'node:timers/promises';
+import { acumular, envejecer, estadoVacio, normalizar, publicar } from './agregador.mjs';
+
+const TOKEN = process.env.BRAWL_API_TOKEN;
+const BASE = process.env.BRAWL_API_BASE || 'https://bsproxy.royaleapi.dev/v1';
+const MAX_JUGADORES = Number(process.env.MAX_JUGADORES || 2500);
+const MAX_MS = Number(process.env.MAX_MINUTOS || 15) * 60_000;
+const MIN_RANK = Number(process.env.MIN_RANK || 16);
+const DIR = process.env.DIR_DATOS || 'datos';
+const HILOS = 8;
+const REGIONES = ['global', 'ES', 'MX', 'AR', 'BR', 'US', 'FR', 'DE', 'IT', 'PL', 'TR', 'JP', 'KR', 'SG'];
+
+if (!TOKEN) {
+  console.error('Falta BRAWL_API_TOKEN');
+  process.exit(1);
+}
+
+async function api(ruta, intento = 0) {
+  let res;
+  try {
+    res = await fetch(BASE + ruta, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (err) {
+    if (intento >= 3) throw err;
+    await esperar(1000 * 2 ** intento);
+    return api(ruta, intento + 1);
+  }
+  if (res.ok) return res.json();
+  if (res.status === 404) return null;
+  if ((res.status === 429 || res.status >= 500) && intento < 4) {
+    await esperar(1500 * 2 ** intento);
+    return api(ruta, intento + 1);
+  }
+  const detalle = await res.text();
+  const error = new Error(`${ruta}: HTTP ${res.status} ${detalle.slice(0, 200)}`);
+  error.fatal = res.status === 401 || res.status === 403;
+  throw error;
+}
+
+const inicio = Date.now();
+await mkdir(DIR, { recursive: true });
+const estado = await readFile(join(DIR, 'estado.json'), 'utf8').then(JSON.parse, (err) => {
+  if (err.code === 'ENOENT') return estadoVacio();
+  throw err;
+});
+envejecer(estado, new Date(inicio));
+
+for (const b of (await api('/brawlers'))?.items ?? []) estado.brawlers[b.id] = b.name;
+
+const semillas = [];
+for (const region of REGIONES) {
+  const lista = await api(`/rankings/${region}/players?limit=200`);
+  semillas.push(...(lista?.items ?? []).map((p) => p.tag));
+}
+
+const vistos = new Set();
+const prioritarios = []; // vistos en partidas de rango alto: dan muchas más partidas útiles
+let consultados = 0;
+let nuevas = 0;
+let fallos = 0;
+
+function siguiente() {
+  while (prioritarios.length || semillas.length) {
+    const tag = prioritarios.length ? prioritarios.shift() : semillas.shift();
+    if (!vistos.has(tag)) {
+      vistos.add(tag);
+      return tag;
+    }
+  }
+  return null;
+}
+
+async function hilo() {
+  while (consultados < MAX_JUGADORES && Date.now() - inicio < MAX_MS) {
+    const tag = siguiente();
+    if (!tag) {
+      await esperar(500);
+      if (!prioritarios.length && !semillas.length) return;
+      continue;
+    }
+    consultados++;
+    try {
+      const log = await api(`/players/${encodeURIComponent(tag)}/battlelog`);
+      for (const item of log?.items ?? []) {
+        const p = normalizar(item, tag, MIN_RANK, new Date(inicio));
+        if (!p) continue;
+        if (acumular(estado, p)) nuevas++;
+        for (const t of p.tags) if (!vistos.has(t)) prioritarios.push(t);
+      }
+    } catch (err) {
+      if (err.fatal) throw err;
+      fallos++;
+    }
+  }
+}
+
+await Promise.all(Array.from({ length: HILOS }, hilo));
+
+if (consultados && fallos / consultados > 0.5) {
+  console.error(`Demasiados fallos: ${fallos} de ${consultados}. No guardo nada.`);
+  process.exit(1);
+}
+
+estado.updatedAt = new Date(inicio).toISOString();
+estado.since ??= estado.updatedAt;
+await writeFile(join(DIR, 'estado.json'), JSON.stringify(estado));
+await writeFile(join(DIR, 'stats.json'), JSON.stringify(publicar(estado, MIN_RANK)));
+console.log(`${consultados} jugadores, ${nuevas} partidas nuevas, ${estado.games} en total, ${fallos} fallos`);
