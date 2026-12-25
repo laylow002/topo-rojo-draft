@@ -5,7 +5,19 @@ import { Brawler, Mapa, Motivo, Par, Recomendacion, Stats } from './tipos';
 const K_GLOBAL = 200;
 const K_MODO = 150;
 const K_MAPA = 120;
-const K_PAR = 150;
+const K_PAR = 500;
+
+// Pesos ajustados con partidas reales: predicen el resultado en un mapa sin mirar ese mapa.
+const PESO_GLOBAL = 0.8;
+const PESO_MODO = 0.6;
+const PESO_POPULARIDAD = 0.05;
+/** Lo que queda de las parejas y counters a mano cuando ya hay partidas reales. */
+const PESO_MANUAL = 0.15;
+
+/** Uso mínimo en un mapa (parte de las partidas) para fiarse del todo de un brawler. */
+const USO_FIABLE = 0.03;
+/** Lo que pierde un brawler que nadie elige en el mapa: con menos del 0,5 % de uso ganan el 45 %. */
+const CASTIGO_SIN_USO = 0.2;
 
 /** Peso de los counters que el rival aún puede elegir. */
 const RIESGO = 0.45;
@@ -16,6 +28,7 @@ const media = (par: Par | undefined, previo: number, k: number) =>
   ((par?.[1] ?? 0) + k * previo) / ((par?.[0] ?? 0) + k);
 
 const sumar = (a: Par | undefined, b: Par): Par => [(a?.[0] ?? 0) + b[0], (a?.[1] ?? 0) + b[1]];
+const restar = (a: Par | undefined, b: Par | undefined): Par => [(a?.[0] ?? 0) - (b?.[0] ?? 0), (a?.[1] ?? 0) - (b?.[1] ?? 0)];
 
 export interface Fuerza {
   /** Ventaja en log-odds frente a un brawler medio. */
@@ -25,12 +38,19 @@ export interface Fuerza {
   victorias: number | null;
   /** Parte de las partidas del mapa en las que aparece. */
   uso: number;
+  partidasMapa: number;
+  /** Hay partidas de sobra en el mapa y casi nadie lo elige. */
+  raro: boolean;
 }
 
 export class Motor {
   private readonly perfiles = new Map<number, Perfil>();
   private readonly global = new Map<number, Par>();
   private readonly porModo = new Map<string, Map<number, Par>>();
+  private readonly juegosModo = new Map<string, number>();
+  private juegos = 0;
+  /** Peso de lo escrito a mano en parejas y counters: 1 sin datos, PESO_MANUAL con muchos. */
+  private readonly manual: number;
   private readonly porMapa = new Map<string, { games: number; b: Map<number, Par> }>();
   private readonly fuerzas = new Map<string, Map<number, Fuerza>>();
   private readonly duelos = new Map<number, number>();
@@ -50,10 +70,13 @@ export class Motor {
       const mapa = this.porMapa.get(k) ?? { games: 0, b: new Map<number, Par>() };
       this.porMapa.set(k, mapa);
       mapa.games += m.games;
+      this.juegos += m.games;
+      this.juegosModo.set(m.mode, (this.juegosModo.get(m.mode) ?? 0) + m.games);
       for (const [id, par] of Object.entries(m.b)) {
         for (const tabla of [this.global, modo, mapa.b]) tabla.set(+id, sumar(tabla.get(+id), par));
       }
     }
+    this.manual = 1 - (1 - PESO_MANUAL) * (this.juegos / (this.juegos + 2000));
   }
 
   partidas(mapa: Mapa): number {
@@ -67,7 +90,7 @@ export class Motor {
       tabla = new Map(this.brawlers.map((b) => [b.id, this.calcularFuerza(b.id, mapa)]));
       this.fuerzas.set(k, tabla);
     }
-    return tabla.get(id) ?? { valor: 0, partidas: 0, victorias: null, uso: 0 };
+    return tabla.get(id) ?? { valor: 0, partidas: 0, victorias: null, uso: 0, partidasMapa: 0, raro: false };
   }
 
   /** Ventaja de `a` contra `b`, sin contar lo buenos que son por separado. */
@@ -77,7 +100,7 @@ export class Motor {
     const k = (a % 10_000) * 10_000 + (b % 10_000);
     let v = this.duelos.get(k);
     if (v === undefined) {
-      const base = duelo(this.perfiles.get(a)!, this.perfiles.get(b)!);
+      const base = this.manual * duelo(this.perfiles.get(a)!, this.perfiles.get(b)!);
       v = this.mezclar(this.stats?.vs[`${a}-${b}`], this.base(a) - this.base(b), base);
       this.duelos.set(k, v);
     }
@@ -86,7 +109,7 @@ export class Motor {
 
   /** Ventaja extra de jugar juntos. */
   junto(a: number, b: number): number {
-    const base = pareja(this.perfiles.get(a)!, this.perfiles.get(b)!);
+    const base = this.manual * pareja(this.perfiles.get(a)!, this.perfiles.get(b)!);
     const k = a < b ? `${a}-${b}` : `${b}-${a}`;
     return this.mezclar(this.stats?.syn[k], this.base(a) + this.base(b), base);
   }
@@ -106,26 +129,35 @@ export class Motor {
   recomendar(mapa: Mapa, mios: number[], suyos: number[], disponibles: Brawler[]): Recomendacion[] {
     const faltan = 3 - suyos.length;
     const amenazas = disponibles.map((e) => ({ id: e.id, extra: Math.max(0, this.fuerza(e.id, mapa).valor) / 2 }));
+    const riesgos = new Map(disponibles.map((b) => [b.id, faltan ? this.riesgo(b.id, amenazas) : 0]));
+    // Solo se avisa del 10 % más fácil y más difícil de counterear entre los que quedan.
+    const orden = [...riesgos.values()].sort((a, b) => a - b);
+    const corte = Math.floor(orden.length / 10);
+    const facil = orden[orden.length - 1 - corte];
+    const dificil = orden[corte];
     return disponibles
       .map((b) => {
         const f = this.fuerza(b.id, mapa);
         const contra = suyos.map((id) => ({ id, v: this.contra(b.id, id) }));
         const junto = mios.map((id) => ({ id, v: this.junto(b.id, id) }));
-        const riesgo = faltan ? this.riesgo(b.id, amenazas) : 0;
+        const riesgo = riesgos.get(b.id)!;
+        const aviso = !faltan ? 0 : riesgo > facil ? -1 : riesgo < dificil && faltan >= 2 ? 1 : 0;
         const suma = (xs: { v: number }[]) => xs.reduce((s, x) => s + x.v, 0);
         const valor = f.valor + suma(contra) + suma(junto) - RIESGO * riesgo * (Math.min(faltan, 2) / 2);
-        return { brawler: b, valor, motivos: this.motivos(f, contra, junto, riesgo, faltan) };
+        return { brawler: b, valor, motivos: this.motivos(f, contra, junto, aviso) };
       })
       .sort((a, b) => b.valor - a.valor)
       .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor) }));
   }
 
-  /** Baneos: brawlers fuertes en el mapa, con más peso si además se usan mucho. */
+  /** Baneos: brawlers fuertes en el mapa y que el rival elegiría. Banear a quien nadie usa es tirar el baneo. */
   banear(mapa: Mapa, disponibles: Brawler[]): Recomendacion[] {
     return disponibles
       .map((b) => {
         const f = this.fuerza(b.id, mapa);
-        return { brawler: b, valor: f.valor * (1 + Math.min(1, f.uso * 3)), motivos: this.motivos(f, [], [], 0, 0) };
+        const c = confianza(f.partidasMapa);
+        const peso = f.valor > 0 ? 1 - c + c * ((2 * f.uso) / (f.uso + 0.1)) : 1;
+        return { brawler: b, valor: f.valor * peso, motivos: this.motivos(f, [], [], 0) };
       })
       .sort((a, b) => b.valor - a.valor)
       .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor) }));
@@ -152,13 +184,18 @@ export class Motor {
     f: Fuerza,
     contra: { id: number; v: number }[],
     junto: { id: number; v: number }[],
-    riesgo: number,
-    faltan: number,
+    aviso: -1 | 0 | 1,
   ): Motivo[] {
     const lista: Motivo[] = [];
-    if (f.victorias !== null && f.partidas >= 20) {
+    if (f.raro) {
+      const n = Math.round(f.partidas);
+      const veces = n ? `${n} de ${Math.round(f.partidasMapa).toLocaleString('es')} partidas` : 'ninguna partida';
+      lista.push({ tono: 'mal', texto: `Casi nadie lo usa aquí: ${veces}` });
+    } else if (f.victorias !== null && f.partidas >= 30) {
       const pct = (f.victorias * 100).toFixed(1).replace('.', ',');
       lista.push({ tono: 'dato', texto: `${pct} % en ${Math.round(f.partidas)} partidas` });
+    } else if (f.partidasMapa >= 100) {
+      // Con datos del mapa no se dice que un brawler encaja si sus partidas ahí no lo demuestran.
     } else if (f.valor >= 0.07) {
       lista.push({ tono: 'bien', texto: 'Encaja en el mapa' });
     } else if (f.valor <= -0.07) {
@@ -174,8 +211,8 @@ export class Motor {
     if (combina) lista.push({ tono: 'bien', texto: `Combina con ${combina}` });
     if (sufre) lista.push({ tono: 'mal', texto: `Sufre contra ${sufre}` });
     if (choca) lista.push({ tono: 'mal', texto: `Se solapa con ${choca}` });
-    if (faltan >= 2 && riesgo <= 0.13) lista.push({ tono: 'bien', texto: 'Difícil de counterear' });
-    if (faltan >= 1 && riesgo >= 0.2) lista.push({ tono: 'mal', texto: 'Fácil de counterear' });
+    if (aviso > 0) lista.push({ tono: 'bien', texto: 'Difícil de counterear' });
+    if (aviso < 0) lista.push({ tono: 'mal', texto: 'Fácil de counterear' });
     return lista;
   }
 
@@ -194,16 +231,38 @@ export class Motor {
 
   private calcularFuerza(id: number, mapa: Mapa): Fuerza {
     const datos = this.porMapa.get(this.claveMapa(mapa));
+    const n = datos?.games ?? 0;
+    const c = confianza(n);
     const par = datos?.b.get(id);
-    const global = media(this.global.get(id), 0.5, K_GLOBAL);
-    const modo = media(this.porModo.get(mapa.mode)?.get(id), global, K_MODO);
-    const estimado = encaje(this.perfiles.get(id)!, mapa.name, mapa.mode);
-    const previo = sigmoide(logit(modo) + estimado);
+    const g = par?.[0] ?? 0;
+    // Lo que hace fuera de este mapa, para no contar dos veces las mismas partidas.
+    const fuera = restar(this.global.get(id), par);
+    const resto = restar(this.porModo.get(mapa.mode)?.get(id), par);
+    const global = logit(media(fuera, 0.5, K_GLOBAL));
+    const modo = logit(media(resto, sigmoide(global), K_MODO)) - global;
+    const manual = encaje(this.perfiles.get(id)!, mapa.name, mapa.mode);
+    // Que lo elijan aquí más o menos que en el resto de mapas dice más que cualquier regla a mano.
+    const juegosFuera = this.juegos - n;
+    const popularidad =
+      n > 0 && juegosFuera > 0 ? Math.log((g + 3) / n / ((fuera[0] + 3) / juegosFuera)) : 0;
+    const previo =
+      global * mezcla(1, PESO_GLOBAL, c) +
+      modo * mezcla(1, PESO_MODO, c) +
+      manual * (1 - c) +
+      c * PESO_POPULARIDAD * Math.max(-2, Math.min(2, popularidad));
+    const medido = logit(media(par, sigmoide(previo), K_MAPA));
+
+    // Con pocas partidas en el mapa, el uso se apoya en el del modo.
+    const usoModo = resto[0] / Math.max(1, (this.juegosModo.get(mapa.mode) ?? 0) - n);
+    const usoEstimado = (g + 60 * usoModo) / (n + 60);
+    const falta = c * Math.max(0, 1 - usoEstimado / USO_FIABLE);
     return {
-      valor: logit(media(par, previo, K_MAPA)),
-      partidas: par?.[0] ?? 0,
-      victorias: par && par[0] > 0 ? par[1] / par[0] : null,
-      uso: datos && datos.games > 0 ? (par?.[0] ?? 0) / datos.games : 0,
+      valor: (medido > 0 ? medido * (1 - falta) : medido) - CASTIGO_SIN_USO * falta,
+      partidas: g,
+      victorias: par && g > 0 ? par[1] / g : null,
+      uso: n > 0 ? g / n : 0,
+      partidasMapa: n,
+      raro: falta > 0.4,
     };
   }
 
@@ -214,5 +273,9 @@ export class Motor {
     return (par[0] * real + K_PAR * base) / (par[0] + K_PAR);
   }
 }
+
+/** Cuánto pesan los datos de un mapa frente a lo escrito a mano: 0 sin partidas, casi 1 con muchas. */
+const confianza = (partidas: number) => partidas / (partidas + 150);
+const mezcla = (sin: number, con: number, c: number) => sin + (con - sin) * c;
 
 const aNota = (valor: number) => Math.round(50 + 50 * Math.tanh(valor / 0.45));

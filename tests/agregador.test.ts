@@ -45,6 +45,15 @@ describe('recolector', () => {
     expect(normalizar({ battle: { type: 'soloRanked', players: [] } }, '#A', 16, AHORA)).toBeNull();
   });
 
+  it('exige el rango mínimo a los seis jugadores, no a la media', () => {
+    const p = partida();
+    p.battle.teams[0][0].brawler.trophies = 22;
+    p.battle.teams[1][2].brawler.trophies = 18;
+    expect(normalizar(p, '#A', 19, AHORA)).toBeNull();
+    p.battle.teams[1][2].brawler.trophies = 19;
+    expect(normalizar(p, '#A', 19, AHORA)?.rangos).toEqual([22, 19, 19, 19, 19, 19]);
+  });
+
   it('resta peso a lo antiguo y no publica huellas', () => {
     const e = estadoVacio();
     acumular(e, normalizar(partida(), '#A', 16, AHORA));

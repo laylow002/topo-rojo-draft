@@ -57,6 +57,24 @@ describe('con estadísticas', () => {
     expect(Math.abs(con(3, 3).valor - base)).toBeLessThan(0.15);
   });
 
+  it('no recomienda en un mapa a quien solo gana en otros modos', () => {
+    // El caso real de Bibi en Belle's Rock: 58 % en general, pero ahí la usan 8 de 1.211 partidas.
+    const rock = maps.find((x) => clave(x.name) === 'bellesrock')! as Mapa;
+    const [bibi, brock] = [id('Bibi'), id('Brock')];
+    const motor = new Motor(brawlers, stats({ maps: [
+      { ...rock, games: 1211, b: { [bibi]: [8, 5], [brock]: [686, 391] } },
+      { ...mapa('Parallel Plays'), games: 1154, b: { [bibi]: [700, 410], [brock]: [40, 20] } },
+    ] }));
+    for (const lista of [motor.banear(rock, brawlers), motor.recomendar(rock, [], [], brawlers)]) {
+      const r = lista.find((x) => x.brawler.id === bibi)!;
+      expect(r.nota).toBeLessThan(45);
+      expect(r.motivos.map((x) => x.texto).join()).toContain('Casi nadie lo usa aquí: 8 de 1211 partidas');
+      expect(lista.flatMap((x) => x.motivos).some((x) => x.texto === 'Encaja en el mapa')).toBe(false);
+      expect(lista[0].brawler.id).toBe(brock);
+    }
+    expect(motor.recomendar(mapa('Parallel Plays'), [], [], brawlers)[0].brawler.id).toBe(bibi);
+  });
+
   it('aprende un counter que contradice al modelo base', () => {
     const [a, b] = [id('Tick'), id('Edgar')].sort((x, y) => x - y);
     const ganaTick: [number, number] = a === id('Tick') ? [4000, 2600] : [4000, 1400];

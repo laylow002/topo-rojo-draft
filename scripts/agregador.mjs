@@ -50,8 +50,9 @@ export function normalizar(item, tag, minRank, ahora) {
 
   const jugadores = b.teams.flat();
   // En Ranked, `brawler.trophies` es el rango del jugador: 1 = Bronce I ... 19 = Maestro I, 22 = Pro.
-  const rango = jugadores.reduce((s, p) => s + (p.brawler.trophies ?? 0), 0) / 6;
-  if (rango < minRank) return null;
+  // Los seis tienen que llegar al mínimo: con la media se colarían jugadores de rango inferior.
+  const rangos = jugadores.map((p) => p.brawler.trophies ?? 0);
+  if (Math.min(...rangos) < minRank) return null;
 
   const mio = b.teams.findIndex((t) => t.some((p) => p.tag === tag));
   if (mio < 0) return null;
@@ -62,6 +63,7 @@ export function normalizar(item, tag, minRank, ahora) {
     hash,
     dia: Math.floor(fecha / DIA),
     tags,
+    rangos,
     mapa: { id: item.event.id, name: item.event.map, mode: item.event.mode ?? b.mode },
     gana: b.teams[ganador].map((p) => p.brawler.id),
     pierde: b.teams[1 - ganador].map((p) => p.brawler.id),
