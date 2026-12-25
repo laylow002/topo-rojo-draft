@@ -107,6 +107,47 @@ describe('recolector', () => {
     expect(JSON.stringify(pub)).not.toContain('#A');
   });
 
+  describe('conjunto abierto', () => {
+    const abierto = {
+      hasta: '2026-12-25T10:00:00Z', games: 1000,
+      maps: {
+        'bounty:hideout': { name: 'Hideout', mode: 'bounty', games: 900, visto: 20812, b: { B1: [100, 60], 'B 2': [50, 20], DESCONOCIDO: [9, 9] } },
+        'bounty:viejo': { name: 'Viejo', mode: 'bounty', games: 100, visto: 20800, b: { B1: [10, 5] } },
+      },
+      syn: [['B2', 'B1', 40, 22]],
+      vs: [['B2', 'B1', 40, 30], ['B1', 'B3', 20, 12]],
+    };
+    const estado = () => {
+      const e = estadoVacio();
+      acumular(e, normalizar(partida(), '#A', 19, AHORA));
+      e.updatedAt = '2026-12-25T10:00:00Z';
+      return e;
+    };
+
+    it('suma sus partidas por mapa y quita los mapas que ya no están en la rotación', () => {
+      const pub = publicar(estado(), 16, abierto);
+      expect(pub.games).toBe(1001);
+      expect(pub.maps.map((m: { name: string }) => m.name)).toEqual(['Hideout']);
+      expect(pub.maps[0]).toMatchObject({ id: 15000022, games: 901, b: { 1: [101, 61], 2: [51, 21], 4: [1, 0] } });
+    });
+
+    it('usa solo sus parejas y cambia el signo cuando el orden de los identificadores es el contrario', () => {
+      const pub = publicar(estado(), 16, abierto);
+      expect(pub.ajustado).toBe(true);
+      expect(pub.syn).toEqual({ '1-2': [40, 22] });
+      expect(pub.vs).toEqual({ '1-2': [40, 10], '1-3': [20, 12] });
+    });
+
+    it('pesa la mitad si lleva una semana sin actualizarse', () => {
+      const pub = publicar(estado(), 16, { ...abierto, hasta: '2026-12-18T10:00:00Z' });
+      expect(pub.maps[0].b[1]).toEqual([51, 31]);
+    });
+
+    it('sin él se publica solo lo nuestro', () => {
+      expect(publicar(estado(), 16)).toMatchObject({ games: 1, ajustado: false });
+    });
+  });
+
   it('lee la fecha de la API', () => {
     expect(leerFecha('20261224T183005.000Z')?.toISOString()).toBe('2026-12-24T18:30:05.000Z');
   });

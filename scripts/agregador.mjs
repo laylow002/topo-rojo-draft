@@ -80,7 +80,7 @@ export function normalizar(item, tag, minRank, ahora) {
   };
 }
 
-const claveMapa = (m) => `${m.mode}:${m.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+export const claveMapa = (m) => `${m.mode}:${m.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
 function sumar(tabla, clave, victoria, peso) {
   const par = (tabla[clave] ??= [0, 0]);
@@ -114,6 +114,7 @@ export function acumular(estado, p) {
 
   const mapa = (estado.maps[claveMapa(p.mapa)] ??= { ...p.mapa, games: 0, b: {} });
   mapa.games += 1;
+  mapa.visto = Math.max(mapa.visto ?? 0, p.dia);
   const uno = [1, 1, 1];
   const { pesosGana = uno, pesosPierde = uno } = p;
   for (const [equipo, victoria, pesos] of [[p.gana, 1, pesosGana], [p.pierde, 0, pesosPierde]]) {
@@ -148,25 +149,64 @@ export function acumularBaneos(estado, partidas) {
   return vistos.size;
 }
 
-/** Versión pública: redondeada y sin las huellas de partidas. */
-export function publicar(estado, minRank) {
-  const r = (n) => Math.round(n * 10) / 10;
-  const tabla = (t) => Object.fromEntries(Object.entries(t).map(([k, [g, w]]) => [k, [r(g), r(w)]]));
+const nombreClave = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** Un mapa sin partidas en estos días ya no está en la rotación. */
+const DIAS_ROTACION = 3;
+
+/** Versión pública: redondeada, sin las huellas de partidas y con el conjunto abierto sumado si lo hay. */
+export function publicar(estado, minRank, abierto = null) {
+  const r = (n) => (n < 100 ? Math.round(n * 10) / 10 : Math.round(n));
+  const suma = (tablas) => {
+    const t = {};
+    for (const [tabla, f] of tablas)
+      for (const [k, [g, w]] of Object.entries(tabla)) {
+        const par = (t[k] ??= [0, 0]);
+        par[0] += g * f;
+        par[1] += w * f;
+      }
+    return Object.fromEntries(Object.entries(t).map(([k, [g, w]]) => [k, [r(g), r(w)]]));
+  };
+  // El conjunto abierto pesa menos cuantos más días lleve sin actualizarse.
+  const dias = abierto ? Math.max(0, (new Date(estado.updatedAt) - new Date(abierto.hasta)) / DIA) : 0;
+  const f = 0.5 ** (dias / VIDA_MEDIA_DIAS);
+  const ids = new Map(Object.entries(estado.brawlers).map(([id, n]) => [nombreClave(n), +id]));
+  const id = (nombre) => ids.get(nombreClave(nombre));
+  const pares = (lista, signo) =>
+    Object.fromEntries(
+      (lista ?? []).flatMap(([a, b, g, w]) => {
+        const [x, y] = [id(a), id(b)];
+        if (!x || !y) return [];
+        return [x < y ? [`${x}-${y}`, [g, w]] : [`${y}-${x}`, [g, signo ? g - w : w]]];
+      }),
+    );
+
+  const claves = new Set([...Object.keys(estado.maps), ...Object.keys(abierto?.maps ?? {})]);
+  const mapas = [...claves].map((k) => {
+    const [m, a] = [estado.maps[k], abierto?.maps[k]];
+    const deFuera = Object.fromEntries(Object.entries(a?.b ?? {}).flatMap(([n, par]) => (id(n) ? [[id(n), par]] : [])));
+    return {
+      id: m?.id ?? 0,
+      name: m?.name ?? a.name,
+      mode: m?.mode ?? a.mode,
+      games: r((m?.games ?? 0) + (a?.games ?? 0) * f),
+      b: suma([[m?.b ?? {}, 1], [deFuera, f]]),
+      sets: r(m?.sets ?? 0),
+      bans: Object.fromEntries(Object.entries(m?.bans ?? {}).map(([i, n]) => [i, r(n)])),
+      visto: Math.max(m?.visto ?? 0, a?.visto ?? 0),
+    };
+  });
+  const ultimo = Math.max(...mapas.map((m) => m.visto), 0);
   return {
     v: 1,
     updatedAt: estado.updatedAt,
     since: estado.since,
-    games: estado.games,
+    games: estado.games + (abierto?.games ?? 0),
     minRank,
     brawlers: estado.brawlers,
-    maps: Object.values(estado.maps).map((m) => ({
-      ...m,
-      games: r(m.games),
-      b: tabla(m.b),
-      sets: r(m.sets ?? 0),
-      bans: Object.fromEntries(Object.entries(m.bans ?? {}).map(([id, n]) => [id, r(n)])),
-    })),
-    syn: tabla(estado.syn),
-    vs: tabla(estado.vs),
+    maps: mapas.filter((m) => !m.visto || m.visto >= ultimo - DIAS_ROTACION).map(({ visto, ...m }) => m),
+    // Las parejas del conjunto abierto ya descuentan la fuerza en el mapa y las nuestras no: no se pueden mezclar.
+    ajustado: !!abierto,
+    syn: suma([[abierto ? pares(abierto.syn, false) : estado.syn, f]]),
+    vs: suma([[abierto ? pares(abierto.vs, true) : estado.vs, f]]),
   };
 }

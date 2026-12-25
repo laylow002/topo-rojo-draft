@@ -145,7 +145,9 @@ const enfrentamientos = acumularBaneos(estado, partidas.values());
 estado.updatedAt = new Date(inicio).toISOString();
 estado.since ??= estado.updatedAt;
 await writeFile(join(DIR, 'estado.json'), JSON.stringify(estado));
-await writeFile(join(DIR, 'stats.json'), JSON.stringify(publicar(estado, MIN_RANK)));
+const abierto = await readFile(join(DIR, 'abierto.json'), 'utf8').then(JSON.parse, () => null);
+await writeFile(join(DIR, 'stats.json'), JSON.stringify(publicar(estado, MIN_RANK, abierto)));
+if (abierto) console.log(`Sumado el conjunto abierto: ${abierto.games} partidas hasta ${abierto.hasta}`);
 console.log(`${consultados} jugadores, ${partidas.size} partidas nuevas, ${estado.games} en total, ${fallos} fallos`);
 console.log('Jugadores por rango en las partidas nuevas:', JSON.stringify(rangos));
 

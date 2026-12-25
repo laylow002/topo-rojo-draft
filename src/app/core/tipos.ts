@@ -37,6 +37,8 @@ export interface Stats {
     sets?: number;
     bans?: Record<string, number>;
   })[];
+  /** En `syn` y `vs` ya se ha descontado lo fuerte que es cada brawler en el mapa: la mitad de victorias es lo normal. */
+  ajustado?: boolean;
   /** "a-b" con a < b: victorias jugando juntos. */
   syn: Record<string, Par>;
   /** "a-b" con a < b: victorias de a contra b. */

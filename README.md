@@ -25,6 +25,7 @@ actividad; si pasa, se reactivan desde la pestaña Actions.
 | Fuente | Para qué | Clave |
 | --- | --- | --- |
 | [API oficial de Brawl Stars](https://developer.brawlstars.com) | Partidas de Ranked, clasificaciones y perfiles | Sí |
+| [Brawl Stars Ranked Matches](https://huggingface.co/datasets/EliF77/brawlstars-ranked), de Eli Fried (MIT) | Unos 2 millones de partidas de Legendario I o más por temporada: victorias por mapa, parejas y counters | No |
 | [Proxy de RoyaleAPI](https://docs.royaleapi.com/proxy.html) | Llamar a la API oficial sin IP fija | No |
 | [BrawlAPI](https://brawlapi.com) | Lista de brawlers y mapas | No |
 | [brawlstats.org](https://brawlstats.org/en/wf) | Picks y baneos de los 91 sets del Mundial 2026 y uso en los entrenamientos de los equipos profesionales. Es una copia fija, en `public/data/pro.json` | No |
@@ -34,6 +35,10 @@ actividad; si pasa, se reactivan desde la pestaña Actions.
 
 Cada brawler parte de su fuerza en el mapa. Se suma lo que gana o pierde contra cada rival y junto a cada aliado, y se
 resta el riesgo de que el rival, si aún le quedan picks, saque un counter. 50 es un pick neutro.
+
+Los pesos están elegidos para acertar en 60.000 enfrentamientos que el cálculo no había visto: cuando dice 55 %, ese equipo
+gana cerca del 55 % de las partidas. En parejas y counters se descuenta lo fuerte que es cada brawler en el mapa, para que
+dos brawlers buenos en Atraco no parezcan una pareja perfecta solo por eso.
 
 Con pocas partidas manda el modelo base y con muchas mandan los datos. Las partidas pierden la mitad de su peso cada 7
 días, para seguir los cambios de meta. Solo cuentan partidas de Ranked en las que los seis jugadores son Legendario I o más
@@ -53,7 +58,9 @@ la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 
 - `src/app/core/motor.ts`: el cálculo.
 - `src/app/core/rasgos.ts`: el modelo base. Aquí se ajusta un brawler o un mapa.
-- `scripts/recolector.mjs`: la recogida de partidas. Guarda recuentos, sin tags ni nombres de jugadores.
+- `scripts/recolector.mjs`: la recogida de partidas de la API oficial, de donde salen los baneos.
+- `scripts/abierto.mjs`: resume el conjunto abierto con DuckDB. Si Hugging Face falla, se usa la última copia.
+- Los dos guardan recuentos, sin tags ni nombres de jugadores.
 
 ## Desarrollo
 

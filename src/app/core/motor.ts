@@ -2,13 +2,17 @@ import { clave, duelo, encaje, pareja, perfil, Perfil } from './rasgos';
 import { Brawler, Mapa, Motivo, Par, Pro, Recomendacion, Stats } from './tipos';
 
 // Partidas "imaginarias" que sostienen cada estimación: cuanto más altas, más datos hacen falta para moverla.
-// Medidas en 27.791 partidas reales, separando la diferencia de verdad entre brawlers de la suerte.
+// Elegidas por lo bien que predicen 60.000 enfrentamientos que el cálculo no había visto.
 const K_GLOBAL = 900;
 const K_MODO = 600;
 // Aquí la estadística pediría unas 800, pero entonces se recomendaría a quien pierde en ese mapa: el porcentaje que se
 // enseña tiene que notarse en la nota.
 const K_MAPA = 150;
-const K_PAR = 600;
+const K_CONTRA = 600;
+// Combinar bien importa mucho menos que contrarrestar: hacen falta más partidas para creérselo.
+const K_JUNTO = 5000;
+/** La suma de las tres partes exagera un poco la ventaja; con esto un 55 % estimado gana el 55 % de las veces. */
+const CALIBRADO = 0.92;
 
 // Que los buenos jugadores lo elijan también predice victorias. Pesos ajustados sin mirar el mapa que se predice.
 const PESO_USO_MAPA = 0.055;
@@ -152,7 +156,7 @@ export class Motor {
     let v = this.duelos.get(k);
     if (v === undefined) {
       const base = this.manual * duelo(this.perfiles.get(a)!, this.perfiles.get(b)!);
-      v = this.mezclar(this.fiable(a, b) ? this.stats?.vs[`${a}-${b}`] : undefined, this.base(a) - this.base(b), base);
+      v = this.mezclar(this.fiable(a, b) ? this.stats?.vs[`${a}-${b}`] : undefined, this.base(a) - this.base(b), base, K_CONTRA);
       this.duelos.set(k, v);
     }
     return v;
@@ -166,7 +170,7 @@ export class Motor {
   junto(a: number, b: number): number {
     const base = this.manual * pareja(this.perfiles.get(a)!, this.perfiles.get(b)!);
     const k = a < b ? `${a}-${b}` : `${b}-${a}`;
-    return this.mezclar(this.fiable(a, b) ? this.stats?.syn[k] : undefined, this.base(a) + this.base(b), base);
+    return this.mezclar(this.fiable(a, b) ? this.stats?.syn[k] : undefined, this.base(a) + this.base(b), base, K_JUNTO);
   }
 
   /** Probabilidad estimada de que `mios` gane a `suyos`. */
@@ -177,7 +181,7 @@ export class Motor {
         return s + this.fuerza(id, mapa).valor + parejas;
       }, 0);
     const cruces = mios.reduce((s, a) => s + suyos.reduce((t, b) => t + this.contra(a, b), 0), 0);
-    return sigmoide(equipo(mios) - equipo(suyos) + cruces);
+    return sigmoide(CALIBRADO * (equipo(mios) - equipo(suyos) + cruces));
   }
 
   /** Mejores picks para el equipo `mios`, de mejor a peor. */
@@ -375,10 +379,10 @@ export class Motor {
   }
 
   /** Combina lo observado de más (o de menos) en una pareja con la estimación base. */
-  private mezclar(par: Par | undefined, esperado: number, base: number): number {
+  private mezclar(par: Par | undefined, esperado: number, base: number, k: number): number {
     if (!par || par[0] <= 0) return base;
-    const real = logit((par[1] + 1) / (par[0] + 2)) - esperado;
-    return (par[0] * real + K_PAR * base) / (par[0] + K_PAR);
+    const real = logit((par[1] + 1) / (par[0] + 2)) - (this.stats?.ajustado ? 0 : esperado);
+    return (par[0] * real + k * base) / (par[0] + k);
   }
 }
 
