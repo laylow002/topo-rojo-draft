@@ -16,7 +16,7 @@ export const MODOS: Record<string, string> = {
   brawlHockey: 'Hockey Brawl',
 };
 
-const RANGOS = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Mítico', 'Leyenda', 'Maestro'];
+const RANGOS = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Mítico', 'Legendario', 'Maestro'];
 export const nombreRango = (n: number) =>
   n >= 22 ? 'Pro' : `${RANGOS[Math.floor((n - 1) / 3)]} ${'I'.repeat(((n - 1) % 3) + 1)}`;
 

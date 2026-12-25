@@ -5,7 +5,7 @@
 //   BRAWL_API_BASE   por defecto el proxy de RoyaleAPI, que tiene IP fija (45.79.218.79)
 //   MAX_JUGADORES    jugadores consultados por ejecución (12000)
 //   MAX_MINUTOS      tiempo máximo de recogida (15)
-//   MIN_RANK         rango mínimo de los seis jugadores (16 = Leyenda I, 19 = Maestro I)
+//   MIN_RANK         rango mínimo de los seis jugadores (16 = Legendario I, 19 = Maestro I, 22 = Pro)
 //   TOPE_JUGADOR     partidas que cuenta cada jugador con el mismo brawler en una recogida (4)
 //   DIR_DATOS        carpeta con estado.json y stats.json (datos)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -18,7 +18,7 @@ const TOKEN = limpiarClave(process.env.BRAWL_API_TOKEN);
 const BASE = process.env.BRAWL_API_BASE || 'https://bsproxy.royaleapi.dev/v1';
 const MAX_JUGADORES = Number(process.env.MAX_JUGADORES || 12000);
 const MAX_MS = Number(process.env.MAX_MINUTOS || 15) * 60_000;
-const MIN_RANK = Number(process.env.MIN_RANK || 19);
+const MIN_RANK = Number(process.env.MIN_RANK || 16);
 const TOPE_JUGADOR = Number(process.env.TOPE_JUGADOR || 4);
 const DIR = process.env.DIR_DATOS || 'datos';
 const HILOS = 8;
@@ -63,7 +63,12 @@ let estado = await readFile(join(DIR, 'estado.json'), 'utf8').then(JSON.parse, (
   throw err;
 });
 const criterio = `rango ${MIN_RANK}, tope ${TOPE_JUGADOR}, con baneos`;
-if (estado.criterio !== criterio) {
+// Al bajar solo el rango mínimo, lo guardado sigue valiendo: son partidas que también cuentan ahora.
+const [, rangoPrevio, resto] = /^rango (\d+), (.*)$/.exec(estado.criterio ?? '') ?? [];
+if (Number(rangoPrevio) > MIN_RANK && criterio === `rango ${MIN_RANK}, ${resto}`) {
+  console.log(`Cambia el criterio a «${criterio}»: conservo ${Math.round(estado.games)} partidas anteriores`);
+  estado.criterio = criterio;
+} else if (estado.criterio !== criterio) {
   // Lo guardado ya está sumado: si cambia qué partidas cuentan, o cuánto, hay que empezar de cero.
   if (estado.games) console.log(`Cambia el criterio a «${criterio}»: descarto ${Math.round(estado.games)} partidas anteriores`);
   estado = { ...estadoVacio(), criterio };
