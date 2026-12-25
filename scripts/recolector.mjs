@@ -11,8 +11,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { acumular, envejecer, estadoVacio, normalizar, publicar } from './agregador.mjs';
+import { limpiarClave } from './clave.mjs';
 
-const TOKEN = process.env.BRAWL_API_TOKEN;
+const TOKEN = limpiarClave(process.env.BRAWL_API_TOKEN);
 const BASE = process.env.BRAWL_API_BASE || 'https://bsproxy.royaleapi.dev/v1';
 const MAX_JUGADORES = Number(process.env.MAX_JUGADORES || 2500);
 const MAX_MS = Number(process.env.MAX_MINUTOS || 15) * 60_000;

@@ -1,8 +1,10 @@
 // Función de Vercel: devuelve los brawlers de un jugador sin exponer la clave de la API.
+import { limpiarClave } from '../scripts/clave.mjs';
+
 const BASE = 'https://bsproxy.royaleapi.dev/v1';
 
 export default async function handler(req, res) {
-  const token = process.env.BRAWL_API_TOKEN;
+  const token = limpiarClave(process.env.BRAWL_API_TOKEN);
   const tag = String(req.query.tag ?? '').toUpperCase().replace(/^#/, '');
 
   // Sin tag solo informa de si la búsqueda está disponible.

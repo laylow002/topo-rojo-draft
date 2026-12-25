@@ -26,9 +26,9 @@ jobs:
           else
             echo "ok=1" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.clave.outputs.ok
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.clave.outputs.ok
         with:
           node-version: 24
