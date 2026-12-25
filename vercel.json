@@ -40,7 +40,7 @@
       ]
     },
     {
-      "source": "/(main|styles)-(.*)",
+      "source": "/(main|styles|chunk)-(.*)",
       "headers": [
         {
           "key": "Cache-Control",

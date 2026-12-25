@@ -2,6 +2,7 @@ import { Component, computed, ElementRef, inject, viewChild } from '@angular/cor
 import { imagenDeReserva, MODOS, retrato } from '../core/datos';
 import { Draft } from '../core/draft';
 import { Historial, Partida } from '../core/historial';
+import { Jugadores } from '../core/jugadores';
 
 /** Botón y ventana con los drafts guardados y sus resultados. */
 @Component({
@@ -57,6 +58,7 @@ import { Historial, Partida } from '../core/historial';
 export class Registro {
   protected readonly historial = inject(Historial);
   private readonly draft = inject(Draft);
+  private readonly jugadores = inject(Jugadores);
   protected readonly dialogo = viewChild.required<ElementRef<HTMLDialogElement>>('ventana');
   protected readonly modos = MODOS;
   protected readonly retrato = retrato;
@@ -69,6 +71,7 @@ export class Registro {
 
   protected abrir(p: Partida): void {
     this.draft.abrir(p.codigo);
+    this.jugadores.cerrar();
     this.dialogo().nativeElement.close();
   }
 

@@ -22,7 +22,17 @@ const RANGOS = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Mítico', 'Legendario', '
 export const nombreRango = (n: number) =>
   n >= 22 ? 'Pro' : `${RANGOS[Math.floor((n - 1) / 3)]} ${'I'.repeat(((n - 1) % 3) + 1)}`;
 
+const RANGOS_API: Record<string, string> = {
+  BRONZE: 'Bronce', SILVER: 'Plata', GOLD: 'Oro', DIAMOND: 'Diamante', MYTHIC: 'Mítico', LEGENDARY: 'Legendario', MASTERS: 'Maestro', MASTER: 'Maestro', PRO: 'Pro',
+};
+/** «LEGENDARY I» → «Legendario I». Si la API cambia un nombre, se enseña tal cual. */
+export const traducirRango = (s: string) => {
+  const [rango, ...nivel] = s.trim().split(/\s+/);
+  return [RANGOS_API[rango.toUpperCase()] ?? rango, ...nivel].join(' ');
+};
+
 const CDN = 'https://cdn.brawlify.com';
+export const iconoPerfil = (id: number) => `${CDN}/profile-icons/regular/${id}.png`;
 export const retrato = (id: number) => `img/b/${id}.webp`;
 export const plano = (id: number) => `img/m/${id}.webp`;
 

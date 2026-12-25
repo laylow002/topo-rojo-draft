@@ -1,0 +1,223 @@
+<section class="jugador" aria-labelledby="titulo-jugador">
+  <form class="buscador" role="search" (submit)="buscar($event, tag.value)">
+    <input #tag type="search" [value]="jugadores.tag() ? '#' + jugadores.tag() : ''" placeholder="Tag del jugador, p. ej. #2PP" aria-label="Tag del jugador" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="boton principal">Buscar</button>
+    @for (r of jugadores.recientes(); track r.tag) {
+      <span class="reciente" [class.actual]="r.tag === '#' + jugadores.tag()">
+        <button type="button" (click)="jugadores.abrir(r.tag)">{{ r.nombre || r.tag }}</button>
+        <button type="button" [attr.aria-label]="'Olvidar a ' + (r.nombre || r.tag)" (click)="jugadores.olvidar(r.tag)">✕</button>
+      </span>
+    }
+  </form>
+
+  @if (jugadores.error(); as e) {
+    <p class="reto" role="alert">{{ e }}</p>
+  }
+
+  @if (ficha(); as f) {
+    <header class="carnet">
+      @if (f.icono) {
+        <img [src]="icono(f.icono)" alt="" width="96" height="96" (error)="$any($event.target).hidden = true">
+      }
+      <div>
+        <h2 id="titulo-jugador">{{ f.nombre || f.tag }}</h2>
+        <p>{{ f.tag }}{{ f.club ? ' · ' + f.club : '' }}</p>
+      </div>
+      <dl>
+        @if (f.rango) {
+          <div>
+            <dt>Rango</dt>
+            <dd>{{ rango(f.rango) }}</dd>
+            <dd>{{ n(f.elo) }} puntos
+              @if (cambio(); as c) { <b [class]="c.sube ? 'bien' : 'mal'">{{ c.puntos }} desde el {{ c.desde }}</b> }
+            </dd>
+          </div>
+        }
+        @if (f.mejorRango) {
+          <div><dt>Mejor rango</dt><dd>{{ rango(f.mejorRango) }}</dd><dd>{{ n(f.mejorElo) }} puntos</dd></div>
+        }
+      </dl>
+      <div class="mandos">
+        <button type="button" class="boton" [disabled]="jugadores.cargando()" (click)="jugadores.cargar()">{{ jugadores.cargando() ? 'Actualizando…' : 'Actualizar' }}</button>
+        @if (f.brawlers.length) {
+          <button type="button" class="boton" (click)="usarBrawlers()">Usar sus brawlers en el draft</button>
+        }
+      </div>
+    </header>
+
+    @if (f.rondas.length) {
+      <ul class="cifras">
+        @for (c of resumen(); track c.que) {
+          <li [class]="c.tono"><span>{{ c.que }}</span><b>{{ c.valor }}</b><small>{{ c.nota }}</small></li>
+        }
+      </ul>
+
+      <div class="mandos-lista">
+        <div class="fichas" role="group" aria-label="Qué ver" [deslizante]="vista()">
+          @for (v of vistas; track v[0]) {
+            <button type="button" [attr.aria-pressed]="vista() === v[0]" (click)="vista.set(v[0])">{{ v[1] }}</button>
+          }
+        </div>
+        <div class="desplegables">
+          @for (o of opciones(); track o.id) {
+            <label>
+              <span>{{ o.que }}</span>
+              <select [value]="filtro()[o.id]" (change)="filtrar(o.id, $any($event.target).value)">
+                <option value="">Todos</option>
+                @for (x of o.lista; track x.v) {
+                  <option [value]="x.v" [selected]="filtro()[o.id] === x.v">{{ x.nombre }}</option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+      </div>
+
+      @switch (vista()) {
+        @case ('partidas') {
+          <ol class="encuentros">
+            @for (e of partidas(); track e.id) {
+              <li class="encuentro" [class]="e.tono">
+                <div class="resultado-partida">
+                  <span class="mi-brawler">
+                    <img [src]="retrato(e.yo.b)" [alt]="datos.nombre(e.yo.b)" width="72" height="72" loading="lazy" (error)="reserva($event)">
+                    @if (e.estelar) { <i role="img" aria-label="Jugador estelar" title="Jugador estelar">★</i> }
+                  </span>
+                  <div>
+                    <h3>{{ e.titulo }} {{ e.marcador }} @if (e.lema) { <small>{{ e.lema }}</small> }</h3>
+                    <p>{{ e.mapa.name }} · {{ modos[e.mapa.mode] ?? e.mapa.mode }} · {{ e.cuando }}@if (e.draft !== null) { · draft <b [class]="e.draft > 52 ? 'bien' : e.draft < 48 ? 'mal' : ''">{{ e.draft }} %</b> }</p>
+                  </div>
+                  <span class="caras">
+                    @for (p of e.mios; track $index) {
+                      <img [src]="retrato(p.b)" [alt]="datos.nombre(p.b)" [title]="datos.nombre(p.b)" width="36" height="36" loading="lazy" (error)="reserva($event)">
+                    }
+                    <i>vs</i>
+                    @for (p of e.rivales; track $index) {
+                      <img [src]="retrato(p.b)" [alt]="datos.nombre(p.b)" [title]="datos.nombre(p.b)" width="36" height="36" loading="lazy" (error)="reserva($event)">
+                    }
+                  </span>
+                  <span class="mini-mapa"><img [src]="plano(e.mapa.id)" alt="" width="170" height="258" loading="lazy" (error)="reserva($event)"></span>
+                </div>
+                <ol class="rondas">
+                  @for (r of e.lista; track r.t) {
+                    <li [class]="r.res > 0 ? 'bien' : r.res < 0 ? 'mal' : ''">
+                      <button type="button" class="ronda" [attr.aria-expanded]="abierta() === r.t" (click)="abierta.set(abierta() === r.t ? null : r.t)">
+                        <span class="quien">{{ e.lista.length > 1 ? 'Ronda ' + ($index + 1) : r.res > 0 ? 'Ganada' : r.res < 0 ? 'Perdida' : 'Empate' }}</span>
+                        <span class="definicion">
+                          @if (r.definicion; as d) {
+                            <b>{{ d.titulo }}</b><span>{{ d.texto }}</span>
+                          } @else {
+                            <b>{{ r.res > 0 ? 'Ganada' : r.res < 0 ? 'Perdida' : 'Empate' }}</b><span>Sin estadísticas de esta ronda.</span>
+                          }
+                        </span>
+                        @if (r.s; as s) { <span class="cuenta" title="Bajas / muertes"><b>{{ s.k }}</b> / {{ s.m }}</span> }
+                        <span class="tiempo">{{ reloj(r.d) }}</span>
+                      </button>
+                      @if (abierta() === r.t) {
+                        <table class="acta">
+                          <thead>
+                            <tr>
+                              <th scope="col">Jugador</th>
+                              @for (p of r.j; track p.tag) {
+                                <th scope="col" [class.yo]="$index === r.yo" [class.rival]="$index > 2">
+                                  <button type="button" [disabled]="$index === r.yo" [title]="'Ver a ' + p.nombre" (click)="irA(p)">
+                                    <span class="mi-brawler">
+                                      <img [src]="retrato(p.b)" [alt]="datos.nombre(p.b)" width="56" height="56" (error)="reserva($event)">
+                                      @if ($index === r.estrella) { <i role="img" aria-label="Jugador estelar" title="Jugador estelar">★</i> }
+                                    </span>
+                                    <span class="apodo">{{ p.nombre }}</span>
+                                    @if (p.rango) { <small>{{ nombreRango(p.rango) }}</small> }
+                                  </button>
+                                </th>
+                              }
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (fila of filas(r); track fila.que) {
+                              <tr>
+                                <th scope="row">{{ fila.que }}</th>
+                                @for (v of fila.valores; track $index) {
+                                  <td [class.mejor]="v.mejor" [class.yo]="$index === r.yo">{{ v.texto }}</td>
+                                }
+                              </tr>
+                            }
+                            @if (hayBaneos(r)) {
+                              <tr>
+                                <th scope="row">Baneó a</th>
+                                @for (p of r.j; track p.tag) {
+                                  <td [class.yo]="$index === r.yo">
+                                    @if (p.ban) { <img [src]="retrato(p.ban)" [alt]="datos.nombre(p.ban)" [title]="datos.nombre(p.ban)" width="36" height="36" (error)="reserva($event)"> }
+                                  </td>
+                                }
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      }
+                    </li>
+                  }
+                </ol>
+              </li>
+            } @empty {
+              <li class="reto">Ninguna partida coincide con esos filtros.</li>
+            }
+          </ol>
+          @if (filtradas().length > partidas().length) {
+            <button type="button" class="boton mas" (click)="cuantas.set(cuantas() + deGolpe)">Ver más ({{ filtradas().length - partidas().length }})</button>
+          }
+        }
+
+        @case ('brawlers') {
+          <div class="tabla-ancha">
+            <table class="rendimiento">
+              <thead>
+                <tr>
+                  <th scope="col">Brawler</th>
+                  @for (c of columnas; track c[0]) {
+                    <th scope="col" [attr.aria-sort]="orden() === c[0] ? 'descending' : null"><button type="button" (click)="orden.set(c[0])">{{ c[1] }}</button></th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (x of brawlers(); track x.clave) {
+                  <tr>
+                    <th scope="row"><img [src]="retrato(+x.clave)" alt="" width="40" height="40" loading="lazy" (error)="reserva($event)">{{ datos.nombre(+x.clave) || x.clave }}</th>
+                    <td>{{ x.b.ganadas + x.b.perdidas }}</td>
+                    <td [class]="x.b.pct === null || x.b.pct === 50 ? '' : x.b.pct > 50 ? 'bien' : 'mal'">{{ x.b.pct === null ? '–' : x.b.pct + ' %' }}</td>
+                    <td>{{ x.b.k }}</td>
+                    <td>{{ x.b.m }}</td>
+                    <td>{{ kd(x.b.kd) }}</td>
+                    <td>{{ n(x.b.dps) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        @case ('mapas') {
+          <ul class="por-mapa">
+            @for (x of mapas(); track x.clave) {
+              <li>
+                <img [src]="plano(x.ronda.mapa.id)" alt="" width="46" height="70" loading="lazy" (error)="reserva($event)">
+                <span><b>{{ x.clave }}</b><small>{{ modos[x.ronda.mapa.mode] ?? x.ronda.mapa.mode }}</small></span>
+                <span><b [class]="x.b.pct === null || x.b.pct === 50 ? '' : x.b.pct > 50 ? 'bien' : 'mal'">{{ x.b.pct === null ? '–' : x.b.pct + ' %' }}</b><small>{{ x.b.ganadas }}-{{ x.b.perdidas }}</small></span>
+              </li>
+            }
+          </ul>
+        }
+      }
+      <p class="aclaracion">La API de Brawl Stars solo da las últimas 25 rondas de cada jugador, de todos los modos. Las de Ranked que veas aquí se van guardando en este navegador, así que cuanto más vuelvas, más historial tendrás.</p>
+    } @else {
+      <p class="reto">No hay partidas de Ranked entre sus últimas 25 rondas. Vuelve cuando juegue alguna.</p>
+    }
+  } @else if (jugadores.cargando()) {
+    <p class="reto" aria-live="polite">Buscando a #{{ jugadores.tag() }}…</p>
+  } @else if (!jugadores.error()) {
+    <div class="reto">
+      <h2 id="titulo-jugador">Partidas de Ranked de cualquier jugador</h2>
+      <p>Escribe un tag y verás sus últimas partidas de Ranked, con una definición de cada ronda, las estadísticas de los seis y cómo le va con cada brawler y mapa.</p>
+      <p>El tag sale en el perfil del juego, debajo del nombre, y empieza por #.</p>
+    </div>
+  }
+</section>

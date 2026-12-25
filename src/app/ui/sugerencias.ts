@@ -2,6 +2,7 @@ import { afterNextRender, Component, computed, effect, ElementRef, inject, Injec
 import { Datos, imagenDeReserva, retrato } from '../core/datos';
 import { Draft, MAX_BANS, OrdenLista } from '../core/draft';
 import { Historial } from '../core/historial';
+import { explicar, limpiarTag } from '../core/jugadores';
 import { clave } from '../core/rasgos';
 import { Recomendacion } from '../core/tipos';
 import { Analisis } from './analisis';
@@ -44,10 +45,6 @@ interface Grupo {
   rar?: number;
   tono?: string;
 }
-const ERRORES: Record<string, string> = {
-  'tag-invalido': 'Ese tag no es válido. Lo ves en tu perfil del juego y empieza por #.',
-  'no-existe': 'No hay ningún jugador con ese tag.',
-};
 
 @Component({
   selector: 'app-sugerencias',
@@ -251,10 +248,10 @@ export class Sugerencias {
     this.buscandoTag.set(true);
     this.errorTag.set('');
     try {
-      const res = await fetch(`api/player?tag=${encodeURIComponent(tag.trim())}`);
+      const res = await fetch(`api/player?tag=${encodeURIComponent(limpiarTag(tag))}`);
       const cuerpo = await res.json();
       if (!res.ok) {
-        this.errorTag.set(ERRORES[cuerpo.error] ?? 'La API de Brawl Stars no responde. Prueba en un minuto.');
+        this.errorTag.set(explicar(cuerpo.error));
         return;
       }
       const ids = (cuerpo.brawlers as { id: number; power: number }[]).filter((b) => b.power >= 11).map((b) => b.id);

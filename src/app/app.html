@@ -13,7 +13,8 @@
       </details>
     }
     <nav aria-label="Herramientas">
-      <button type="button" class="boton" [attr.aria-pressed]="draft.entrenando()" (click)="draft.entrenando() ? draft.dejarEntreno() : draft.entrenar()">Entrenar</button>
+      <button type="button" class="boton" [attr.aria-pressed]="draft.entrenando()" (click)="entrenar()">Entrenar</button>
+      <button type="button" class="boton" [attr.aria-pressed]="jugadores.abierta()" (click)="jugadores.abierta() ? jugadores.cerrar() : jugadores.abrir()">Jugador</button>
       <app-guia />
       <app-registro />
     </nav>
@@ -22,8 +23,18 @@
 
 @if (datos.listo()) {
   <main>
-    <app-tablero />
-    <app-sugerencias />
+    <!-- Se descarga aparte, cuando el navegador ya no tiene nada que hacer: así el draft arranca igual de rápido. -->
+    @defer (when jugadores.abierta(); prefetch on idle) {
+      @if (jugadores.abierta()) {
+        <app-jugador />
+      }
+    } @error {
+      <p class="aviso">No se ha podido cargar esta sección. Recarga la página.</p>
+    }
+    @if (!jugadores.abierta()) {
+      <app-tablero />
+      <app-sugerencias />
+    }
   </main>
 } @else if (datos.error()) {
   <main class="aviso">

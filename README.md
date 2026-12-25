@@ -26,6 +26,11 @@ el final (con «Pistas» se ven). La media de los últimos diez se guarda en el 
 **Guía** enseña los mejores picks y baneos de cada mapa, los mapas de cada brawler y, si marcas los tuyos, a quién te
 conviene subir: el que más sube la nota esperada de tu mejor pick libre, contando con que a los buenos los banean.
 
+**Jugador** enseña las últimas partidas de Ranked de cualquier tag: una definición de cada ronda («Intocable», «Solo ante
+el peligro»), las estadísticas de los seis, qué ventaja daba el draft y cómo le va con cada brawler y mapa. La API oficial
+solo da las últimas 25 rondas de todos los modos, así que las de Ranked que se ven se van guardando en el navegador, hasta
+240 por jugador. La dirección (`#j=TAG`) se puede compartir. Necesita la clave en Vercel, el paso 4 de abajo.
+
 ## Activar los datos reales
 
 Sin clave de la API, la app usa un **modelo base**: roles de cada brawler, terreno del mapa y modo de juego. Son
@@ -35,8 +40,8 @@ estimaciones a mano, no porcentajes de victoria. Para usar partidas reales:
    `45.79.218.79`, la del proxy de RoyaleAPI. Hace falta porque GitHub y Vercel no tienen IP fija.
 2. En GitHub: **Settings → Secrets and variables → Actions → New repository secret**, con el nombre `BRAWL_API_TOKEN`.
 3. En **Actions → Actualizar datos → Run workflow**, lanza la primera recogida. Después se repite cada 6 horas.
-4. Opcional: añade la misma variable `BRAWL_API_TOKEN` en Vercel y vuelve a desplegar. Activa la búsqueda por tag, que
-   limita las recomendaciones a tus brawlers de nivel 11.
+4. Opcional: añade la misma variable `BRAWL_API_TOKEN` en Vercel (**Settings → Environment Variables**) y vuelve a
+   desplegar. Activa la sección Jugador y limitar las recomendaciones a tus brawlers de nivel 11.
 
 La clave nunca llega al navegador. GitHub pausa las tareas programadas de los repositorios públicos tras 60 días sin
 actividad; si pasa, se reactivan desde la pestaña Actions.
@@ -82,11 +87,13 @@ la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 - `src/app/core/repaso.ts`: nota de cada pick. Resta 1,6 puntos por cada punto de nota que le saca el mejor disponible.
 - `src/app/core/maquina.ts`: el rival de los entrenamientos, que sortea entre los seis mejores.
 - `src/app/core/guia.ts`: mejores picks por mapa, mapas de cada brawler y a quién conviene subir.
+- `src/app/core/cronica.ts`: junta las rondas en partidas y elige la definición de cada una. Aquí se cambian o añaden.
 - `src/app/ui/gestos.ts`: qué hace cada clic, toque o pulsación larga.
 - `src/app/ui/movimiento.ts`: las animaciones, hechas con la API del navegador y sin librerías.
 - `scripts/recolector.mjs`: la recogida de partidas de la API oficial, de donde salen los baneos.
+- `api/` y `scripts/oficial.mjs`: las funciones de Vercel que leen un tag de la API oficial sin enseñar la clave.
 - `scripts/abierto.mjs`: resume el conjunto abierto con DuckDB. Si Hugging Face falla, se usa la última copia.
-- Los dos guardan recuentos, sin tags ni nombres de jugadores.
+- Las dos recogidas guardan recuentos, sin tags ni nombres de jugadores.
 
 ## Seguridad
 

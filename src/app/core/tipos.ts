@@ -70,3 +70,52 @@ export interface Recomendacion {
   nota: number | null;
   motivos: Motivo[];
 }
+
+/** Lo que hizo un jugador en una ronda. */
+export interface Actuacion {
+  k: number;
+  m: number;
+  dano: number;
+  recibido: number;
+  cura: number;
+  /** Goles, gemas, estrellas, segundos en la zona o daño a la caja; null en Noqueo. */
+  extra: number | null;
+}
+
+export interface Participante {
+  tag: string;
+  nombre: string;
+  b: number;
+  nivel: number;
+  /** 1 = Bronce I ... 22 = Pro. */
+  rango: number;
+  ban: number;
+  s: Actuacion | null;
+}
+
+/** Una ronda de Ranked. En `j` van primero los tres del equipo del jugador buscado. */
+export interface Ronda {
+  t: number;
+  mapa: Mapa;
+  res: 1 | 0 | -1;
+  /** Segundos. */
+  d: number;
+  yo: number;
+  /** Posición del jugador estelar en `j`; -1 si no lo hay. */
+  estrella: number;
+  j: Participante[];
+}
+
+export interface FichaJugador {
+  tag: string;
+  nombre: string;
+  icono: number;
+  club: string;
+  rango: string;
+  elo: number;
+  mejorRango: string;
+  mejorElo: number;
+  /** Los que tiene a nivel 11. */
+  brawlers: number[];
+  rondas: Ronda[];
+}

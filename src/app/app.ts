@@ -1,7 +1,9 @@
 import { Component, computed, effect, inject } from '@angular/core';
 import { Datos, nombreRango } from './core/datos';
 import { Draft } from './core/draft';
+import { Jugadores } from './core/jugadores';
 import { GuiaVentana } from './ui/guia';
+import { Jugador } from './ui/jugador';
 import { Registro } from './ui/registro';
 import { Sugerencias } from './ui/sugerencias';
 import { Tablero } from './ui/tablero';
@@ -11,12 +13,13 @@ const REVISAR_CADA = 10 * 60_000;
 
 @Component({
   selector: 'app-root',
-  imports: [GuiaVentana, Registro, Sugerencias, Tablero],
+  imports: [GuiaVentana, Jugador, Registro, Sugerencias, Tablero],
   templateUrl: './app.html',
 })
 export class App {
   protected readonly datos = inject(Datos);
   protected readonly draft = inject(Draft);
+  protected readonly jugadores = inject(Jugadores);
 
   protected readonly fuente = computed(() => {
     const s = this.datos.stats();
@@ -25,6 +28,12 @@ export class App {
     const hace = horas < 1 ? 'hace menos de 1 h' : horas < 48 ? `hace ${horas} h` : `hace ${Math.round(horas / 24)} días`;
     return `${s.games.toLocaleString('es')} partidas de ${nombreRango(s.minRank)} o más · ${hace}`;
   });
+
+  protected entrenar(): void {
+    this.jugadores.cerrar();
+    if (this.draft.entrenando()) this.draft.dejarEntreno();
+    else this.draft.entrenar();
+  }
 
   constructor() {
     void this.datos.cargar();

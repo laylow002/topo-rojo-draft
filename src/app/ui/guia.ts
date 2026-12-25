@@ -1,6 +1,7 @@
 import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Datos, imagenDeReserva, MODOS, plano, retrato } from '../core/datos';
 import { Draft } from '../core/draft';
+import { Jugadores } from '../core/jugadores';
 import { clave } from '../core/rasgos';
 import { Mapa, Recomendacion } from '../core/tipos';
 import { Deslizante } from './movimiento';
@@ -17,6 +18,7 @@ const VISTAS: [Vista, string][] = [
 export class GuiaVentana {
   protected readonly datos = inject(Datos);
   protected readonly draft = inject(Draft);
+  private readonly jugadores = inject(Jugadores);
   protected readonly dialogo = viewChild.required<ElementRef<HTMLDialogElement>>('ventana');
   protected readonly vistas = VISTAS;
   protected readonly modos = MODOS;
@@ -108,11 +110,13 @@ export class GuiaVentana {
 
   protected usar(m: Mapa): void {
     this.draft.elegirMapa(m);
+    this.jugadores.cerrar();
     this.cerrar();
   }
 
   protected marcar(): void {
     this.cerrar();
+    this.jugadores.cerrar();
     this.draft.marcando.set(true);
   }
 
