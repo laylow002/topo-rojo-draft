@@ -87,6 +87,7 @@ it('define la ronda por lo que hizo el jugador', async () => {
   expect(await titulo('victory', { modeStat: { type: 'goals', value: 2 } }, 'brawlBall')).toEqual({ titulo: 'Doblete', texto: '2 goles para cerrar la ronda.' });
   expect((await titulo('defeat', { kills: 8, damageDealt: 80000 })).titulo).toBe('Solo ante el peligro');
   expect((await titulo('defeat', { kills: 0, damageDealt: 10000 })).titulo).toBe('Sin puntería');
+  expect(await titulo('defeat', { kills: 3, deaths: 0 })).toEqual({ titulo: 'Por su parte no quedó', texto: '3 bajas sin morir ni una vez.' });
   expect((await titulo('draw', {})).titulo).toBe('Tablas');
   // Todas tienen título y explicación, aunque los números sean todos cero.
   for (const res of ['victory', 'defeat', 'draw']) {
