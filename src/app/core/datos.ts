@@ -3,6 +3,7 @@ import { Guia } from './guia';
 import { Motor } from './motor';
 import { clave } from './rasgos';
 import { Brawler, Catalogo, Mapa, Pro, Stats } from './tipos';
+import { comprobarPro, comprobarStats } from './validar';
 
 /** Con menos partidas, un mapa no entra en la lista por datos. */
 const MIN_PARTIDAS_MAPA = 30;
@@ -84,11 +85,12 @@ export class Datos {
       const [catalogo, stats, pro] = await Promise.all([
         this.json<Catalogo>('data/catalogo.json'),
         // Se comprueba siempre si hay datos más nuevos: el navegador puede tener guardados los de otra recogida.
-        this.json<Stats>('datos/stats.json', 'no-cache').catch(() => null),
-        this.json<Pro>('data/pro.json').catch(() => null),
+        this.json<unknown>('datos/stats.json', 'no-cache').then(comprobarStats).catch(() => null),
+        this.json<unknown>('data/pro.json').then(comprobarPro).catch(() => null),
       ]);
-      this.pro.set(pro);
-      if (stats?.v === 1) this.stats.set(stats);
+      // Si al refrescar falla uno, se sigue con lo que ya había.
+      if (pro) this.pro.set(pro);
+      if (stats) this.stats.set(stats);
       this.catalogo.set(catalogo);
     } catch {
       this.error.set(true);

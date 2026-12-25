@@ -84,7 +84,7 @@ export class Sugerencias {
     return o === 'nota' && this.draft.aCiegas() ? 'calidad' : o;
   });
 
-  protected readonly destacados = computed(() => this.draft.sugerencias().slice(0, 6));
+  protected readonly destacados = computed(() => this.draft.recomendadas().slice(0, 6));
   protected readonly lista = computed(() => {
     const q = clave(this.busqueda());
     const c = this.clase();
@@ -154,6 +154,12 @@ export class Sugerencias {
       this.draft.codigo();
       this.mirada.set(null);
     });
+  }
+
+  /** Con «solo mis brawlers», los que no juegas se apagan pero se pueden elegir para tus compañeros. */
+  protected ajeno(id: number): boolean {
+    const mios = this.draft.filtroMios();
+    return !!mios && !this.draft.marcando() && !mios.has(id);
   }
 
   protected tono(nota: number | null): string {

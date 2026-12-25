@@ -47,3 +47,6 @@ Thumbs.db
 # Datos del recolector (viven en la rama "datos")
 /datos
 .vercel
+
+# Claves
+.env*

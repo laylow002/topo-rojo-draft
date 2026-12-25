@@ -46,10 +46,7 @@ export class Analisis {
   });
 
   /** Resultado ya guardado de este mismo draft. */
-  protected readonly guardado = computed(() => {
-    const ultimo = this.historial.partidas()[0];
-    return ultimo?.codigo === this.draft.codigo() ? ultimo.gana : null;
-  });
+  protected readonly guardado = computed(() => this.historial.resultado(this.draft.codigo()));
 
   protected nombre(id: number): string {
     return this.datos.nombre(id);

@@ -95,7 +95,7 @@
         <button type="button" class="boton" (click)="draft.dejarEntreno()">Dejar de entrenar</button>
       } @else {
         <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
-        <button type="button" class="boton" [disabled]="draft.vacio()" (click)="compartir()">{{ copiado() ? 'Enlace copiado' : 'Compartir' }}</button>
+        <button type="button" class="boton" [disabled]="draft.vacio()" (click)="compartir()">{{ aviso() || 'Compartir' }}</button>
       }
     </div>
   </div>

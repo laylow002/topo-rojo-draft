@@ -45,6 +45,8 @@
               </button>
               <button type="button" class="ver" [attr.aria-label]="'Counters de ' + r.brawler.name" (click)="verFicha($event, r.brawler.id)">Counters</button>
             </li>
+          } @empty {
+            <li class="reto">Ninguno de tus brawlers está libre. Elige otro en la lista completa.</li>
           }
         </ol>
         @if (draft.siguientes(); as s) {
@@ -106,6 +108,9 @@
             </label>
             <button type="button" class="boton" (click)="draft.marcando.set(true)">Cambiar</button>
             <button type="button" class="boton" (click)="olvidar()">Quitar</button>
+            @if (draft.filtroMios()) {
+              <small>Los demás salen apagados: úsalos para los picks de tus compañeros.</small>
+            }
           </div>
         } @else {
           <form class="perfil inicio" (submit)="buscarTag($event, $any(tag)?.value ?? '')">
@@ -133,6 +138,7 @@
                 [attr.data-b]="r.brawler.id"
                 [attr.data-rar]="r.brawler.rar"
                 [class.objetivo]="busqueda() && $first"
+                [class.ajeno]="ajeno(r.brawler.id)"
                 [attr.aria-pressed]="draft.marcando() ? mios().has(r.brawler.id) : null"
               >
                 <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">

@@ -246,6 +246,8 @@ app-tablero, app-sugerencias { display: block; }
 .perfil input[type='text'] { flex: 0 1 14rem; width: auto; }
 .perfil input[type='checkbox'] { accent-color: var(--marca); }
 .perfil p { flex-basis: 100%; color: var(--mal); }
+.perfil small { color: var(--suave); font-size: 0.875rem; }
+.ajeno:not(:hover, :focus-visible, .objetivo) { opacity: 0.4; }
 
 .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; }
 .rejilla li { content-visibility: auto; contain-intrinsic-size: auto 5.5rem auto 7.4rem; }

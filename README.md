@@ -17,8 +17,8 @@ Hecho con Angular. Es gratis de alojar: la web va en Vercel y la recogida de dat
 Mientras elige un equipo se ve también lo que querrá el otro, para quitárselo o banearlo antes.
 
 Con los seis picks puestos sale el repaso: la nota de tu draft, cada pick comparado con lo mejor que había en su turno,
-quién gana cada cruce, qué cambios mejorarían tu equipo y dónde apuntar el resultado. El historial y los brawlers marcados como propios se guardan solo en el navegador. «Compartir» copia un enlace
-con el draft entero.
+quién gana cada cruce, qué cambios mejorarían tu equipo y dónde apuntar el resultado. El historial y los brawlers
+marcados como propios se guardan solo en el navegador. «Compartir» copia un enlace con el draft entero.
 
 **Entrenar** plantea un draft contra la máquina en un mapa al azar: tres baneos cada uno y ninguna nota a la vista hasta
 el final (con «Pistas» se ven). La media de los últimos diez se guarda en el navegador.
@@ -87,6 +87,16 @@ la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 - `scripts/recolector.mjs`: la recogida de partidas de la API oficial, de donde salen los baneos.
 - `scripts/abierto.mjs`: resume el conjunto abierto con DuckDB. Si Hugging Face falla, se usa la última copia.
 - Los dos guardan recuentos, sin tags ni nombres de jugadores.
+
+## Seguridad
+
+- La clave de la API solo está en los secretos de GitHub (y de Vercel, si activas la búsqueda por tag). En el robot de
+  datos la ve únicamente el paso que recoge partidas, y ese trabajo no puede escribir en el repositorio.
+- Las acciones de GitHub van fijadas a un commit.
+- `vercel.json` pone una política de contenido estricta: la web solo ejecuta su propio código y no se puede incrustar en
+  otras. Por eso no se pueden usar estilos ni scripts dentro del HTML.
+- `src/app/core/validar.ts` comprueba lo que llega de fuera (enlaces, datos y lo guardado en el navegador). Si algo está
+  estropeado se descarta, sin dejar la web en blanco.
 
 ## Desarrollo
 

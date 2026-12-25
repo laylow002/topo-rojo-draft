@@ -39,19 +39,19 @@ export class Tablero {
     return v === null || this.draft.aCiegas() ? null : Math.round(v * 100);
   });
 
-  protected readonly copiado = signal(false);
+  /** Lo que pone el botón durante un momento después de pulsarlo. */
+  protected readonly aviso = signal('');
 
   /** En el móvil abre el menú de compartir; en el ordenador copia el enlace. */
   protected async compartir(): Promise<void> {
     const url = `${location.origin}/#d=${this.draft.codigo()}`;
-    try {
-      if (navigator.share && matchMedia('(hover: none)').matches) return await navigator.share({ title: 'Topo Rojo Draft', url });
-      await navigator.clipboard.writeText(url);
-      this.copiado.set(true);
-      setTimeout(() => this.copiado.set(false), 1800);
-    } catch {
-      // Se ha cerrado el menú de compartir o no hay permiso para copiar.
+    if (navigator.share && matchMedia('(hover: none)').matches) {
+      // Falla también al cerrar el menú sin elegir nada: no hay que avisar.
+      return navigator.share({ title: 'Topo Rojo Draft', url }).catch(() => {});
     }
+    const copiado = await navigator.clipboard?.writeText(url).then(() => true, () => false);
+    this.aviso.set(copiado ? 'Enlace copiado' : 'No se ha podido copiar');
+    setTimeout(() => this.aviso.set(''), 1800);
   }
 
   /** Entrenando no se cambia lo ya jugado: para eso está Deshacer. */

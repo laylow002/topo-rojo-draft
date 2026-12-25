@@ -5,6 +5,9 @@ import { Historial } from './historial';
 import { sortear } from './maquina';
 import { notaDraft, repasar } from './repaso';
 import { Brawler, Lado, Mapa, Recomendacion } from './tipos';
+import { esObjeto, Guardado, limpiarGuardado, OrdenLista, Perfil } from './validar';
+
+export type { OrdenLista } from './validar';
 
 export const MAX_BANS = 6;
 const CLAVE = 'topo-rojo-draft';
@@ -13,8 +16,6 @@ const CLAVE_ACTUAL = 'topo-rojo-draft-actual';
 const CLAVE_ENTRENO = 'topo-rojo-draft-entreno';
 /** Lo que tarda la máquina en elegir: da tiempo a ver qué coge sin hacer esperar. */
 const PAUSA_MAQUINA = 700;
-
-export type OrdenLista = 'calidad' | 'nombre' | 'nota';
 
 type Equipo = readonly (number | null)[];
 interface Hueco {
@@ -34,20 +35,6 @@ const VACIO: Estado = { bans: [], azul: [null, null, null], rojo: [null, null, n
 const otro = (l: Lado): Lado => (l === 'azul' ? 'rojo' : 'azul');
 const llenos = (e: Equipo) => e.filter((x): x is number => x !== null);
 
-interface Guardado {
-  mapa?: number;
-  primero?: Lado;
-  perfil?: Perfil | null;
-  soloMios?: boolean;
-  ordenLista?: OrdenLista;
-}
-/** Los brawlers que usa el jugador: marcados a mano (sin tag ni nombre) o leídos de su perfil. */
-export interface Perfil {
-  tag: string;
-  nombre: string;
-  ids: number[];
-}
-
 /** Un draft contra la máquina. */
 interface Entreno {
   /** Cuándo empezó; identifica su nota. */
@@ -60,7 +47,7 @@ interface Entreno {
 
 function leer(): Guardado {
   try {
-    return JSON.parse(localStorage.getItem(CLAVE) ?? '{}');
+    return limpiarGuardado(JSON.parse(localStorage.getItem(CLAVE) ?? '{}'));
   } catch {
     return {};
   }
@@ -80,7 +67,9 @@ function leerActual(): string | null {
 
 function leerEntreno(): Entreno | null {
   try {
-    return JSON.parse(sessionStorage.getItem(CLAVE_ENTRENO) ?? 'null');
+    const x: unknown = JSON.parse(sessionStorage.getItem(CLAVE_ENTRENO) ?? 'null');
+    if (!esObjeto(x) || typeof x['id'] !== 'number' || typeof x['antes'] !== 'string') return null;
+    return { id: x['id'], antes: x['antes'], pistas: x['pistas'] === true };
   } catch {
     return null;
   }
@@ -104,7 +93,7 @@ export class Draft {
   /** Se están marcando los brawlers propios: pulsar uno lo marca en vez de elegirlo. */
   readonly marcando = signal(false);
   /** Los brawlers que puede jugar tu equipo; null si son todos. */
-  readonly permitidos = computed(() => (this.soloMios() && this.perfil() ? new Set(this.perfil()!.ids) : null));
+  readonly permitidos = computed(() => (this.soloMios() && this.perfil()?.ids.length ? new Set(this.perfil()!.ids) : null));
 
   readonly bans = computed(() => this.estado().bans);
   readonly azul = computed(() => this.estado().azul);
@@ -178,6 +167,14 @@ export class Draft {
     return this.mejores(mapa, this.activo()?.lado ?? 'azul', libres);
   });
 
+  /** Toca elegir a tu equipo y solo quieres recomendaciones de los brawlers que juegas. */
+  readonly filtroMios = computed(() => (this.fase() === 'picks' && this.activo()?.lado !== 'rojo' ? this.permitidos() : null));
+  /** Las que se destacan. En la lista completa siguen todos: hay que poder apuntar los picks de tus compañeros. */
+  readonly recomendadas = computed(() => {
+    const mios = this.filtroMios();
+    return mios ? this.sugerencias().filter((r) => mios.has(r.brawler.id)) : this.sugerencias();
+  });
+
   /** Mientras elige un equipo, lo mejor para el otro: sirve para quitárselo o banearlo antes. */
   readonly siguientes = computed<{ lado: Lado; lista: Recomendacion[] } | null>(() => {
     const [mapa, a, e] = [this.mapa(), this.activo(), this.estado()];
@@ -185,7 +182,9 @@ export class Draft {
     const lado = otro(a.lado);
     if (!e[lado].includes(null)) return null;
     const libres = this.datos.brawlers().filter((b) => !this.fuera().has(b.id));
-    return { lado, lista: this.mejores(mapa, lado, libres).slice(0, 5) };
+    const mios = lado === 'azul' ? this.permitidos() : null;
+    const lista = this.mejores(mapa, lado, libres).filter((r) => !mios || mios.has(r.brawler.id));
+    return lista.length ? { lado, lista: lista.slice(0, 5) } : null;
   });
 
   /** El draft en texto: mapa, quién empieza, baneos y picks. */
@@ -249,6 +248,13 @@ export class Draft {
       }
       if (entreno && repaso) untracked(() => this.registro.guardarEntreno(entreno.id, repaso.azul));
     });
+    // Los brawlers marcados se comparten entre pestañas; el mapa y el draft son de cada una.
+    addEventListener('storage', (e) => {
+      if (e.key !== CLAVE && e.key !== null) return;
+      const { perfil = null, soloMios = false } = leer();
+      if (JSON.stringify(perfil) !== JSON.stringify(this.perfil())) this.perfil.set(perfil);
+      this.soloMios.set(soloMios);
+    });
     // Un enlace compartido que se abre en una pestaña donde ya estaba la web.
     addEventListener('hashchange', () => {
       const codigo = location.hash.startsWith('#d=') ? leerActual() : null;
@@ -258,17 +264,18 @@ export class Draft {
 
   /** Abre un draft guardado o compartido. Si se estaba entrenando, se deja. */
   abrir(codigo: string): void {
-    this.entreno.set(null);
-    this.poner(codigo);
+    if (this.poner(codigo)) this.entreno.set(null);
   }
 
-  private poner(codigo: string): void {
+  /** Devuelve false, sin tocar nada, si el texto no es un draft. */
+  private poner(codigo: string): boolean {
     const d = descodificar(codigo, new Set(this.datos.brawlers().map((b) => b.id)));
-    if (!d) return;
+    if (!d) return false;
     if (this.datos.mapas().some((m) => m.id === d.mapa)) this.mapaId.set(d.mapa);
     this.primero.set(d.primero);
     const empezado = d.bans.length === MAX_BANS || llenos(d.azul).length + llenos(d.rojo).length > 0;
     this.cambiar(() => ({ bans: d.bans, azul: d.azul, rojo: d.rojo, fase: empezado ? 'picks' : 'bans', elegido: null }));
+    return true;
   }
 
   /** Empieza un draft contra la máquina en un mapa al azar, distinto del que se ve. */
@@ -287,7 +294,8 @@ export class Draft {
   dejarEntreno(): void {
     const antes = this.entreno()?.antes;
     if (antes === undefined) return;
-    this.abrir(antes);
+    this.entreno.set(null);
+    if (!this.poner(antes)) this.estado.set(VACIO);
     this.historial.set([]);
   }
 
@@ -381,12 +389,10 @@ export class Draft {
     if (this.estado() !== VACIO) this.cambiar(() => VACIO);
   }
 
-  /** Picks de un equipo, del mejor al peor. En el tuyo, solo tus brawlers si así lo has pedido. */
+  /** Picks de un equipo, del mejor al peor. */
   private mejores(mapa: Mapa, lado: Lado, libres: Brawler[]): Recomendacion[] {
     const e = this.estado();
-    const lista = this.datos.motor().recomendar(mapa, llenos(e[lado]), llenos(e[otro(lado)]), libres);
-    const permitidos = this.permitidos();
-    return lado === 'azul' && permitidos ? lista.filter((r) => permitidos.has(r.brawler.id)) : lista;
+    return this.datos.motor().recomendar(mapa, llenos(e[lado]), llenos(e[otro(lado)]), libres);
   }
 
   private cambiar(f: (e: Estado) => Estado): void {

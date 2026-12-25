@@ -20,7 +20,8 @@ const HASTA = process.env.HASTA;
 const arbol = await fetch(`https://huggingface.co/api/datasets/${CONJUNTO}/tree/main/data?recursive=true`, {
   signal: AbortSignal.timeout(30_000),
 }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Hugging Face: HTTP ${r.status}`))));
-const temporada = (f) => Number(/season=season(\d+)\/.*\.parquet$/.exec(f.path)?.[1] ?? 0);
+// La ruta acaba dentro de una consulta SQL: solo se aceptan letras, números, puntos y guiones.
+const temporada = (f) => Number(/^data\/(?:[\w=-]+\/)*season=season(\d+)\/[\w.-]+\.parquet$/.exec(f.path)?.[1] ?? 0);
 const archivo = arbol.filter(temporada).sort((a, b) => temporada(b) - temporada(a))[0];
 if (!archivo) throw new Error('El conjunto abierto ya no tiene archivos por temporada');
 
@@ -47,6 +48,7 @@ await db.run(`create table sets as
   where least(${huecos.map((h) => `${h}_elo`)}) >= ${MIN_RANK} ${fechas.map((f) => `and ${f}`).join(' ')}`);
 const [{ hasta }] = await filas('select max(battle_time) as hasta from sets');
 if (!hasta) throw new Error('El conjunto abierto no trae partidas de ese rango');
+if (!/^\d{8}T\d{6}\.\d{3}Z$/.test(hasta)) throw new Error('El conjunto abierto ha cambiado el formato de las fechas');
 
 // Un jugador no cuenta más de TOPE partidas con el mismo brawler, y lo antiguo pesa menos, igual que en la recogida.
 const dia = (t) => `epoch(strptime(${t}, '%Y%m%dT%H%M%S.%gZ')) / 86400`;

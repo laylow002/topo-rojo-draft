@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 // @ts-expect-error módulo JS sin tipos
 import handler from '../api/player.js';
 
-async function pedir(tag?: string) {
+async function pedir(tag?: string, extra: object = {}) {
   const res = {
     codigo: 0, cuerpo: null as any, cabeceras: {} as Record<string, string>,
     status(c: number) { this.codigo = c; return this; },
     json(x: unknown) { this.cuerpo = x; return this; },
     setHeader(k: string, v: string) { this.cabeceras[k] = v; },
   };
-  await handler({ query: { tag } }, res);
+  await handler({ query: { tag }, ...extra }, res);
   return res;
 }
 
@@ -45,4 +45,18 @@ it('traduce los errores de la API', async () => {
   expect((await pedir('#2PP')).cuerpo.error).toBe('no-existe');
   vi.stubGlobal('fetch', async () => new Response('{}', { status: 403 }));
   expect((await pedir('#2PP')).codigo).toBe(502);
+});
+
+it('una respuesta rara de la API no rompe la función', async () => {
+  for (const cuerpo of ['<html>', 'null', '{}', '{"brawlers":5}']) {
+    vi.stubGlobal('fetch', async () => new Response(cuerpo));
+    expect((await pedir('#2PP')).codigo).toBe(502);
+  }
+});
+
+it('no atiende a otras webs ni otros métodos', async () => {
+  const f = vi.fn(); vi.stubGlobal('fetch', f);
+  expect((await pedir('#2PP', { headers: { 'sec-fetch-site': 'cross-site' } })).codigo).toBe(403);
+  expect((await pedir('#2PP', { method: 'POST' })).codigo).toBe(405);
+  expect(f).not.toHaveBeenCalled();
 });
