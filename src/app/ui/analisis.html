@@ -1,8 +1,49 @@
 @if (analisis(); as a) {
   <section class="analisis" aria-labelledby="titulo-analisis">
+    <header>
+      @if (draft.repaso(); as r) {
+        <span class="aro" [class]="r.azul >= 85 ? 'alta' : r.azul < 50 ? 'baja' : 'media'" [style.--p]="r.azul" role="img" [attr.aria-label]="'Nota de tu draft: ' + r.azul + ' de 100'">{{ r.azul }}</span>
+      }
+      <div>
+        <h2 id="titulo-analisis" aria-live="polite">{{ a.titulo }}</h2>
+        <p>{{ a.resumen }}</p>
+      </div>
+      @if (draft.entrenando()) {
+        <div class="resultado">
+          <button type="button" class="boton principal" (click)="draft.entrenar()">Otro entrenamiento</button>
+        </div>
+      } @else {
+        <div class="resultado" role="group" aria-label="¿Cómo ha acabado?">
+          <span>¿Cómo ha acabado?</span>
+          <button type="button" class="boton" [attr.aria-pressed]="guardado() === true" (click)="guardar(true)">Victoria</button>
+          <button type="button" class="boton" [attr.aria-pressed]="guardado() === false" (click)="guardar(false)">Derrota</button>
+          <button type="button" class="boton principal" (click)="draft.reiniciar()">Nuevo draft</button>
+        </div>
+      }
+    </header>
+
+    @if (draft.repaso(); as r) {
+      <section class="jugadas">
+        <h3>Pick a pick<small>Tu equipo {{ r.azul }} · Rival {{ r.rojo }}</small></h3>
+        <ol>
+          @for (j of r.jugadas; track j.id) {
+            <li [class]="j.lado">
+              <img [src]="retrato(j.id)" alt="" width="64" height="64" (error)="reserva($event)">
+              <div>
+                <b>{{ $index + 1 }}. {{ nombre(j.id) }}</b>
+                <span class="nota" [class]="tonos[j.juicio]">{{ j.juicio }}</span>
+                @if (j.mejor; as m) {
+                  <small>Mejor: {{ m.brawler.name }}</small>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+
     <div>
-      <h2 id="titulo-analisis" aria-live="polite">{{ a.titulo }}</h2>
-      <p>{{ a.resumen }}</p>
+      <h3>Cruce a cruce</h3>
       <table>
         <caption>Quién gana cada cruce, en puntos de victoria para tu equipo</caption>
         <thead>
@@ -37,14 +78,9 @@
       } @empty {
         <p>Nada: ningún cambio suelto mejora este equipo.</p>
       }
-
-      <h3>¿Cómo ha acabado?</h3>
-      <div class="resultado">
-        <button type="button" class="boton" [attr.aria-pressed]="guardado() === true" (click)="guardar(true)">Victoria</button>
-        <button type="button" class="boton" [attr.aria-pressed]="guardado() === false" (click)="guardar(false)">Derrota</button>
-        <button type="button" class="boton principal" (click)="draft.reiniciar()">Nuevo draft</button>
-      </div>
-      <p class="truco-fijo">{{ guardado() === null ? 'Se guarda en tu historial, solo en este navegador.' : 'Guardado en tu historial.' }}</p>
+      @if (!draft.entrenando()) {
+        <p class="truco-fijo">{{ guardado() === null ? 'Marca victoria o derrota y quedará en tu historial, solo en este navegador.' : 'Resultado guardado en tu historial.' }}</p>
+      }
     </div>
   </section>
 }

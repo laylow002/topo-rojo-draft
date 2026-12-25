@@ -1,20 +1,22 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { Datos, nombreRango } from './core/datos';
 import { Draft } from './core/draft';
-import { Tablero } from './ui/tablero';
+import { GuiaVentana } from './ui/guia';
+import { Registro } from './ui/registro';
 import { Sugerencias } from './ui/sugerencias';
+import { Tablero } from './ui/tablero';
 
 /** Tiempo mínimo entre comprobaciones de versión y datos. */
 const REVISAR_CADA = 10 * 60_000;
 
 @Component({
   selector: 'app-root',
-  imports: [Tablero, Sugerencias],
+  imports: [GuiaVentana, Registro, Sugerencias, Tablero],
   templateUrl: './app.html',
 })
 export class App {
   protected readonly datos = inject(Datos);
-  private readonly draft = inject(Draft);
+  protected readonly draft = inject(Draft);
 
   protected readonly fuente = computed(() => {
     const s = this.datos.stats();
@@ -26,6 +28,7 @@ export class App {
 
   constructor() {
     void this.datos.cargar();
+    effect(() => this.datos.listo() && this.datos.guia().preparar());
     // Una pestaña abierta desde hace días se pone al día al volver a ella, pero nunca a mitad de un draft.
     let revisado = Date.now();
     document.addEventListener('visibilitychange', async () => {

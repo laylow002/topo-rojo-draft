@@ -1,4 +1,5 @@
 import { computed, Injectable, signal } from '@angular/core';
+import { Guia } from './guia';
 import { Motor } from './motor';
 import { clave } from './rasgos';
 import { Brawler, Catalogo, Mapa, Pro, Stats } from './tipos';
@@ -70,6 +71,12 @@ export class Datos {
   });
 
   readonly motor = computed(() => new Motor(this.brawlers(), this.stats(), this.pro()));
+  readonly guia = computed(() => new Guia(this.motor(), this.mapas(), this.brawlers()));
+  private readonly nombres = computed(() => new Map(this.brawlers().map((b) => [b.id, b.name])));
+
+  nombre(id: number): string {
+    return this.nombres().get(id) ?? '';
+  }
 
   async cargar(): Promise<void> {
     this.error.set(false);

@@ -35,6 +35,9 @@ import { Draft } from '../core/draft';
       } @empty {
         <p>Sin counters ni compañeros claros aquí.</p>
       }
+      @if (f.mapas) {
+        <p>Sus mejores mapas: {{ f.mapas }}</p>
+      }
     }
   `,
 })
@@ -65,6 +68,7 @@ export class Ficha {
     const pick = this.draft.conPick(id);
     return {
       nombre: nombres.get(id) ?? '',
+      mapas: this.datos.guia().deBrawler(id).slice(0, 3).map((x) => x.mapa.name).join(', '),
       pct: pick === null ? null : Math.round(pick * 100),
       cifras: [
         victorias === null ? 'Sin partidas en este mapa' : `Gana el ${(victorias * 100).toFixed(1).replace('.', ',')} % en ${Math.round(partidas).toLocaleString('es')} partidas`,

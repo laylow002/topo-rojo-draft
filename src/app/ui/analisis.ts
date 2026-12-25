@@ -2,7 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { Datos, imagenDeReserva, retrato } from '../core/datos';
 import { Draft } from '../core/draft';
 import { Historial } from '../core/historial';
+import { Juicio } from '../core/repaso';
 
+const TONOS: Record<Juicio, string> = { 'El mejor': 'alta', 'Muy bueno': 'alta', Bueno: 'media', Mejorable: 'baja', Error: 'fallo' };
 const llenos = (e: readonly (number | null)[]) => e.filter((x): x is number => x !== null);
 
 /** Repaso del draft cuando ya están los seis picks. */
@@ -13,7 +15,7 @@ export class Analisis {
   protected readonly draft = inject(Draft);
   protected readonly retrato = retrato;
   protected readonly reserva = imagenDeReserva;
-  private readonly nombres = computed(() => new Map(this.datos.brawlers().map((b) => [b.id, b.name])));
+  protected readonly tonos = TONOS;
 
   protected readonly analisis = computed(() => {
     const [mapa, ventaja] = [this.draft.mapa(), this.draft.ventaja()];
@@ -21,6 +23,7 @@ export class Analisis {
     if (!mapa || ventaja === null || azul.length < 3) return null;
     const motor = this.datos.motor();
     const fuera = this.draft.fuera();
+    const permitidos = this.draft.permitidos();
     const pct = Math.round(ventaja * 100);
     const filas = azul.map((id) => ({ id, cruces: rojo.map((r) => motor.cruce(id, r)) }));
     const cruces = filas.flatMap((f) => f.cruces.map((v, i) => ({ v, a: f.id, r: rojo[i] }))).sort((x, y) => y.v - x.v);
@@ -36,7 +39,7 @@ export class Analisis {
       rojo,
       filas,
       cambios: motor
-        .cambios(mapa, azul, rojo, this.datos.brawlers().filter((b) => !fuera.has(b.id)))
+        .cambios(mapa, azul, rojo, this.datos.brawlers().filter((b) => !fuera.has(b.id) && (!permitidos || permitidos.has(b.id))))
         .map((c) => ({ ...c, pct: Math.round(c.ventaja * 100) }))
         .filter((c) => c.pct > pct),
     };
@@ -49,7 +52,7 @@ export class Analisis {
   });
 
   protected nombre(id: number): string {
-    return this.nombres().get(id) ?? '';
+    return this.datos.nombre(id);
   }
 
   protected signo(v: number): string {

@@ -16,9 +16,15 @@ Hecho con Angular. Es gratis de alojar: la web va en Vercel y la recogida de dat
 
 Mientras elige un equipo se ve también lo que querrá el otro, para quitárselo o banearlo antes.
 
-Con los seis picks puestos sale el repaso: quién gana cada cruce, qué cambios mejorarían tu equipo y dónde apuntar el
-resultado. El historial y los brawlers marcados como propios se guardan solo en el navegador. «Compartir» copia un enlace
+Con los seis picks puestos sale el repaso: la nota de tu draft, cada pick comparado con lo mejor que había en su turno,
+quién gana cada cruce, qué cambios mejorarían tu equipo y dónde apuntar el resultado. El historial y los brawlers marcados como propios se guardan solo en el navegador. «Compartir» copia un enlace
 con el draft entero.
+
+**Entrenar** plantea un draft contra la máquina en un mapa al azar: tres baneos cada uno y ninguna nota a la vista hasta
+el final (con «Pistas» se ven). La media de los últimos diez se guarda en el navegador.
+
+**Guía** enseña los mejores picks y baneos de cada mapa, los mapas de cada brawler y, si marcas los tuyos, a quién te
+conviene subir: el que más sube la nota esperada de tu mejor pick libre, contando con que a los buenos los banean.
 
 ## Activar los datos reales
 
@@ -73,6 +79,9 @@ la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 
 - `src/app/core/motor.ts`: el cálculo.
 - `src/app/core/rasgos.ts`: el modelo base. Aquí se ajusta un brawler o un mapa.
+- `src/app/core/repaso.ts`: nota de cada pick. Resta 1,6 puntos por cada punto de nota que le saca el mejor disponible.
+- `src/app/core/maquina.ts`: el rival de los entrenamientos, que sortea entre los seis mejores.
+- `src/app/core/guia.ts`: mejores picks por mapa, mapas de cada brawler y a quién conviene subir.
 - `src/app/ui/gestos.ts`: qué hace cada clic, toque o pulsación larga.
 - `src/app/ui/movimiento.ts`: las animaciones, hechas con la API del navegador y sin librerías.
 - `scripts/recolector.mjs`: la recogida de partidas de la API oficial, de donde salen los baneos.

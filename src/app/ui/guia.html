@@ -1,0 +1,130 @@
+<button type="button" class="boton" (click)="abrir()">Guía</button>
+<dialog #ventana class="selector guia" aria-labelledby="titulo-guia" (click)="cerrarFuera($event)" (close)="abierta.set(false)">
+  <div>
+    <header>
+      <h2 id="titulo-guia">Guía</h2>
+      <form method="dialog"><button class="boton">Cerrar</button></form>
+    </header>
+    @if (abierta()) {
+      <div class="fichas" role="group" aria-label="Qué ver" [deslizante]="vista()">
+        @for (v of vistas; track v[0]) {
+          <button type="button" [attr.aria-pressed]="vista() === v[0]" (click)="vista.set(v[0])">{{ v[1] }}</button>
+        }
+      </div>
+
+      @switch (vista()) {
+        @case ('mapas') {
+          <div class="fichas menor" role="group" aria-label="Modo" [deslizante]="modo()">
+            <button type="button" [attr.aria-pressed]="modo() === null" (click)="modo.set(null)">Todos</button>
+            @for (m of listaModos(); track m) {
+              <button type="button" [attr.aria-pressed]="modo() === m" (click)="modo.set(m)">{{ modos[m] ?? m }}</button>
+            }
+          </div>
+          <p>{{ draft.permitidos() ? 'Tus mejores picks de primeras' : 'Mejores picks de primeras' }} y a quién banear. Pulsa un mapa para usarlo en el draft.</p>
+          <ul class="chuletas">
+            @for (m of mapas(); track m.mapa.id) {
+              <li>
+                <button type="button" class="chuleta" [attr.aria-current]="draft.mapa()?.id === m.mapa.id" (click)="usar(m.mapa)">
+                  <img [src]="plano(m.mapa.id)" alt="" width="46" height="70" loading="lazy" (error)="reserva($event)">
+                  <span class="lugar"><b>{{ m.mapa.name }}</b><small>{{ modos[m.mapa.mode] ?? m.mapa.mode }}</small></span>
+                  <span class="fila">
+                    @for (r of m.picks; track r.brawler.id) {
+                      <span class="cara">
+                        <img [src]="retrato(r.brawler.id)" [alt]="r.brawler.name" [title]="r.brawler.name" width="44" height="44" loading="lazy" (error)="reserva($event)">
+                        <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
+                      </span>
+                    }
+                  </span>
+                  <span class="fila vetos">
+                    @for (r of m.bans; track r.brawler.id) {
+                      <span class="cara"><img [src]="retrato(r.brawler.id)" [alt]="'Banear a ' + r.brawler.name" [title]="'Banear a ' + r.brawler.name" width="44" height="44" loading="lazy" (error)="reserva($event)"></span>
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @case ('brawler') {
+          <input type="search" placeholder="Busca un brawler" aria-label="Buscar brawler en la guía" autocomplete="off" [value]="busqueda()" (input)="busqueda.set($any($event.target).value)">
+          <ul class="caras-todas">
+            @for (b of caras(); track b.id) {
+              <li>
+                <button type="button" [attr.aria-label]="b.name" [title]="b.name" [attr.aria-pressed]="brawler().id === b.id" (click)="ver(b.id)">
+                  <img [src]="retrato(b.id)" alt="" width="44" height="44" loading="lazy" (error)="reserva($event)">
+                </button>
+              </li>
+            } @empty {
+              <li class="nadie">Ningún brawler se llama así.</li>
+            }
+          </ul>
+          @if (brawler(); as b) {
+            <section class="perfil-brawler">
+              <header>
+                <img [src]="retrato(b.id)" alt="" width="84" height="84" (error)="reserva($event)">
+                <div><h3>{{ b.nombre }}</h3><p>{{ b.resumen }}</p></div>
+              </header>
+              <div class="relaciones">
+                @for (g of b.grupos; track g.titulo) {
+                  <div>
+                    <h4>{{ g.titulo }}</h4>
+                    <span class="fila">
+                      @for (c of g.lista; track c.id) {
+                        <button type="button" class="cara" [attr.aria-label]="datos.nombre(c.id)" [title]="datos.nombre(c.id)" (click)="ver(c.id)">
+                          <img [src]="retrato(c.id)" alt="" width="44" height="44" (error)="reserva($event)">
+                        </button>
+                      }
+                    </span>
+                  </div>
+                }
+              </div>
+              <ol class="sus-mapas">
+                @for (m of b.mapas; track m.mapa.id) {
+                  <li>
+                    <button type="button" (click)="usar(m.mapa)">
+                      <span class="nota" [class]="tono(m.nota)">{{ m.nota }}</span>
+                      <span>{{ m.mapa.name }}<small>{{ modos[m.mapa.mode] ?? m.mapa.mode }}</small></span>
+                    </button>
+                  </li>
+                }
+              </ol>
+            </section>
+          }
+        }
+
+        @case ('subir') {
+          @if (mios().size) {
+            <p>Con tus {{ mios().size }} brawlers, estos son los que más te mejorarían el draft en los {{ datos.mapas().length }} mapas, contando con los que suelen banearte.</p>
+          } @else {
+            <p>Los que más sirven en el conjunto de los mapas. Marca los que ya juegas y verás los que más te faltan a ti.</p>
+            <button type="button" class="boton principal" (click)="marcar()">Marcar mis brawlers</button>
+          }
+          <ol class="fichajes">
+            @for (f of subir().fichajes; track f.brawler.id) {
+              <li>
+                <button type="button" [attr.data-rar]="f.brawler.rar" (click)="ver(f.brawler.id)">
+                  <img [src]="retrato(f.brawler.id)" alt="" width="72" height="72" (error)="reserva($event)">
+                  <span><b>{{ f.brawler.name }}</b><small>{{ f.texto }}</small></span>
+                </button>
+              </li>
+            }
+          </ol>
+          @if (subir().flojos.length) {
+            <h3>Mapas que peor llevas</h3>
+            <ol class="sus-mapas">
+              @for (m of subir().flojos; track m.mapa.id) {
+                <li>
+                  <button type="button" (click)="usar(m.mapa)">
+                    <span class="nota" [class]="tono(m.nota)">{{ m.nota }}</span>
+                    <span>{{ m.mapa.name }}<small>{{ modos[m.mapa.mode] ?? m.mapa.mode }}</small></span>
+                  </button>
+                </li>
+              }
+            </ol>
+          }
+        }
+      }
+    }
+  </div>
+</dialog>

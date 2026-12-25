@@ -1,57 +1,68 @@
-<section class="sugerencias" [class.sola]="draft.terminado() && !marcando()">
-  @if (draft.terminado() && !marcando()) {
+<section class="sugerencias" [class.sola]="draft.terminado() && !draft.marcando()">
+  @if (draft.terminado() && !draft.marcando()) {
     <app-analisis />
   } @else {
     <div class="consejo">
       <header>
         <h2 aria-live="polite">{{ titulo() }}</h2>
-        <div class="segmentos" role="group" aria-label="Qué recomendar" [deslizante]="draft.fase()">
-          <button type="button" [attr.aria-pressed]="draft.fase() === 'bans'" [disabled]="draft.bans().length === maxBans" (click)="draft.irA('bans')">Baneos</button>
-          <button type="button" [attr.aria-pressed]="draft.fase() === 'picks'" (click)="draft.irA('picks')">Picks</button>
-        </div>
+        @if (!draft.entrenando()) {
+          <div class="segmentos" role="group" aria-label="Qué recomendar" [deslizante]="draft.fase()">
+            <button type="button" [attr.aria-pressed]="draft.fase() === 'bans'" [disabled]="draft.bans().length === maxBans" (click)="draft.irA('bans')">Baneos</button>
+            <button type="button" [attr.aria-pressed]="draft.fase() === 'picks'" (click)="draft.irA('picks')">Picks</button>
+          </div>
+        }
       </header>
-      <p class="pista raton"><b>Clic izquierdo</b> elige, <b>clic derecho</b> banea</p>
-      <p class="pista dedo">
-        @if (draft.fase() === 'bans') {
-          <b>Toca</b> para banear
-        } @else {
-          <b>Toca</b> para elegir, <b>mantén pulsado</b> para banear
+      @if (draft.aCiegas()) {
+        <div class="reto">
+          <p>{{ consigna() }}</p>
+          @if (historial.forma(); as f) {
+            <p>Tu media en {{ f.cuantos === 1 ? 'el último entrenamiento' : 'los últimos ' + f.cuantos + ' entrenamientos' }}: <b>{{ f.media }}</b></p>
+          }
+        </div>
+      } @else {
+        <p class="pista raton"><b>Clic izquierdo</b> elige, <b>clic derecho</b> banea</p>
+        <p class="pista dedo">
+          @if (draft.fase() === 'bans') {
+            <b>Toca</b> para banear
+          } @else {
+            <b>Toca</b> para elegir, <b>mantén pulsado</b> para banear
+          }
+        </p>
+        <ol class="destacados" data-sin-menu [reordena]="destacados()">
+          @for (r of destacados(); track r.brawler.id) {
+            <li [attr.data-id]="r.brawler.id">
+              <button type="button" [attr.data-b]="r.brawler.id" [attr.data-rar]="r.brawler.rar">
+                <img [src]="retrato(r.brawler.id)" alt="" width="112" height="112" (error)="reserva($event)">
+                <strong>{{ r.brawler.name }}</strong>
+                <span [class]="($first ? 'aro ' : 'nota ') + tono(r.nota)" [style.--p]="r.nota ?? 0">{{ r.nota ?? '–' }}</span>
+                <span class="motivos">
+                  @for (m of r.motivos; track m.texto) {
+                    <span [class]="m.tono">{{ m.texto }}</span>
+                  } @empty {
+                    <span>Pick equilibrado</span>
+                  }
+                </span>
+              </button>
+              <button type="button" class="ver" [attr.aria-label]="'Counters de ' + r.brawler.name" (click)="verFicha($event, r.brawler.id)">Counters</button>
+            </li>
+          }
+        </ol>
+        @if (draft.siguientes(); as s) {
+          <section class="siguiente" data-sin-menu>
+            <h3>{{ s.lado === 'rojo' ? 'Lo que querrá el rival' : 'Lo que querrás tú después' }}</h3>
+            <ul>
+              @for (r of s.lista; track r.brawler.id) {
+                <li>
+                  <button type="button" [attr.data-b]="r.brawler.id" [attr.data-rar]="r.brawler.rar">
+                    <img [src]="retrato(r.brawler.id)" alt="" width="72" height="72" (error)="reserva($event)">
+                    <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
+                    <span>{{ r.brawler.name }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
         }
-      </p>
-      <ol class="destacados" data-sin-menu [reordena]="destacados()">
-        @for (r of destacados(); track r.brawler.id) {
-          <li [attr.data-id]="r.brawler.id">
-            <button type="button" [attr.data-b]="r.brawler.id" [attr.data-rar]="r.brawler.rar">
-              <img [src]="retrato(r.brawler.id)" alt="" width="112" height="112" (error)="reserva($event)">
-              <strong>{{ r.brawler.name }}</strong>
-              <span [class]="($first ? 'aro ' : 'nota ') + tono(r.nota)" [style.--p]="r.nota ?? 0">{{ r.nota ?? '–' }}</span>
-              <span class="motivos">
-                @for (m of r.motivos; track m.texto) {
-                  <span [class]="m.tono">{{ m.texto }}</span>
-                } @empty {
-                  <span>Pick equilibrado</span>
-                }
-              </span>
-            </button>
-            <button type="button" class="ver" [attr.aria-label]="'Counters de ' + r.brawler.name" (click)="verFicha($event, r.brawler.id)">Counters</button>
-          </li>
-        }
-      </ol>
-      @if (draft.siguientes(); as s) {
-        <section class="siguiente" data-sin-menu>
-          <h3>{{ s.lado === 'rojo' ? 'Lo que querrá el rival' : 'Lo que querrás tú después' }}</h3>
-          <ul>
-            @for (r of s.lista; track r.brawler.id) {
-              <li>
-                <button type="button" [attr.data-b]="r.brawler.id" [attr.data-rar]="r.brawler.rar">
-                  <img [src]="retrato(r.brawler.id)" alt="" width="72" height="72" (error)="reserva($event)">
-                  <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
-                  <span>{{ r.brawler.name }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        </section>
       }
     </div>
 
@@ -69,10 +80,10 @@
             (input)="busqueda.set($any($event.target).value)"
           >
         </form>
-        <div class="segmentos" role="group" aria-label="Ordenar brawlers" [deslizante]="draft.ordenLista()">
+        <div class="segmentos" role="group" aria-label="Ordenar brawlers" [deslizante]="orden()">
           <span>Ordenar por</span>
-          @for (o of ordenes; track o[0]) {
-            <button type="button" [attr.aria-pressed]="draft.ordenLista() === o[0]" (click)="draft.ordenLista.set(o[0])">{{ o[1] }}</button>
+          @for (o of ordenes(); track o[0]) {
+            <button type="button" [attr.aria-pressed]="orden() === o[0]" (click)="draft.ordenLista.set(o[0])">{{ o[1] }}</button>
           }
         </div>
         <div class="fichas" [deslizante]="clase()">
@@ -81,7 +92,7 @@
             <button type="button" [attr.aria-pressed]="clase() === c[0]" (click)="clase.set(clase() === c[0] ? null : c[0])">{{ c[1] }}</button>
           }
         </div>
-        @if (marcando()) {
+        @if (draft.marcando()) {
           <div class="perfil marcar">
             <p><b>Marca los brawlers que juegas.</b> Llevas {{ mios().size }}.</p>
             <button type="button" class="boton" (click)="marcarVisibles()">{{ todosMarcados() ? 'Quitar estos' : 'Marcar estos' }}</button>
@@ -93,12 +104,12 @@
               <input type="checkbox" [checked]="draft.soloMios()" (change)="draft.soloMios.set($any($event.target).checked)">
               Recomendarme solo mis {{ p.ids.length }} brawlers{{ p.nombre ? ' (' + p.nombre + ')' : '' }}
             </label>
-            <button type="button" class="boton" (click)="marcando.set(true)">Cambiar</button>
+            <button type="button" class="boton" (click)="draft.marcando.set(true)">Cambiar</button>
             <button type="button" class="boton" (click)="olvidar()">Quitar</button>
           </div>
         } @else {
           <form class="perfil inicio" (submit)="buscarTag($event, $any(tag)?.value ?? '')">
-            <button type="button" class="boton" (click)="marcando.set(true)">Marcar mis brawlers</button>
+            <button type="button" class="boton" (click)="draft.marcando.set(true)">Marcar mis brawlers</button>
             <input #tag [hidden]="!tagDisponible()" type="text" placeholder="Tu tag, p. ej. #2PP" aria-label="Tag de jugador" autocomplete="off" spellcheck="false">
             @if (tagDisponible()) {
               <button class="boton" [disabled]="buscandoTag()">{{ buscandoTag() ? 'Buscando…' : 'Leer de mi perfil' }}</button>
@@ -114,7 +125,7 @@
         @if (g.nombre) {
           <h3 [attr.data-rar]="g.rar" [class]="g.tono">{{ g.nombre }}<small>{{ g.lista.length }}</small></h3>
         }
-        <ul class="rejilla" data-sin-menu [class.marcando]="marcando()">
+        <ul class="rejilla" data-sin-menu [class.marcando]="draft.marcando()">
           @for (r of g.lista; track r.brawler.id) {
             <li>
               <button
@@ -122,10 +133,10 @@
                 [attr.data-b]="r.brawler.id"
                 [attr.data-rar]="r.brawler.rar"
                 [class.objetivo]="busqueda() && $first"
-                [attr.aria-pressed]="marcando() ? mios().has(r.brawler.id) : null"
+                [attr.aria-pressed]="draft.marcando() ? mios().has(r.brawler.id) : null"
               >
                 <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">
-                @if (!marcando()) {
+                @if (!draft.marcando() && !draft.aCiegas()) {
                   <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
                 }
                 <span class="nombre">{{ r.brawler.name }}</span>

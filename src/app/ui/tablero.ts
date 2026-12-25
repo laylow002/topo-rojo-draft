@@ -2,12 +2,11 @@ import { Component, computed, ElementRef, inject, signal, viewChild } from '@ang
 import { Datos, imagenDeReserva, MODOS, plano, retrato } from '../core/datos';
 import { Draft, MAX_BANS } from '../core/draft';
 import { Lado, Mapa } from '../core/tipos';
-import { Cuenta, Deslizante } from './movimiento';
-import { Registro } from './registro';
+import { Cuenta, Deslizante, negar } from './movimiento';
 
 @Component({
   selector: 'app-tablero',
-  imports: [Cuenta, Deslizante, Registro],
+  imports: [Cuenta, Deslizante],
   templateUrl: './tablero.html',
 })
 export class Tablero {
@@ -22,7 +21,6 @@ export class Tablero {
   ];
 
   private readonly dialogo = viewChild.required<ElementRef<HTMLDialogElement>>('dialogo');
-  private readonly nombres = computed(() => new Map(this.datos.brawlers().map((b) => [b.id, b.name])));
 
   protected readonly modos = computed(() => {
     const grupos = new Map<string, Mapa[]>();
@@ -38,7 +36,7 @@ export class Tablero {
   protected readonly huecosBan = computed(() => Array.from({ length: MAX_BANS }, (_, i) => this.draft.bans()[i] ?? null));
   protected readonly porcentaje = computed(() => {
     const v = this.draft.ventaja();
-    return v === null ? null : Math.round(v * 100);
+    return v === null || this.draft.aCiegas() ? null : Math.round(v * 100);
   });
 
   protected readonly copiado = signal(false);
@@ -56,12 +54,23 @@ export class Tablero {
     }
   }
 
+  /** Entrenando no se cambia lo ya jugado: para eso está Deshacer. */
+  protected tocar(e: Event, lado: Lado, i: number): void {
+    if (this.draft.entrenando()) negar(e.currentTarget as Element);
+    else this.draft.tocarHueco(lado, i);
+  }
+
+  protected quitarBan(e: Event, id: number): void {
+    if (this.draft.entrenando()) negar(e.currentTarget as Element);
+    else this.draft.quitarBan(id);
+  }
+
   protected modo(id: string): string {
     return MODOS[id] ?? id;
   }
 
   protected nombre(id: number): string {
-    return this.nombres().get(id) ?? '';
+    return this.datos.nombre(id);
   }
 
   protected equipo(lado: Lado) {

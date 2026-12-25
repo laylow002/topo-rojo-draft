@@ -2,6 +2,9 @@ import { computed, Injectable, signal } from '@angular/core';
 
 const CLAVE = 'topo-rojo-draft-historial';
 const MAXIMO = 200;
+const CLAVE_ENTRENOS = 'topo-rojo-draft-entrenos';
+/** Entrenamientos que cuentan para la media. */
+const ULTIMOS = 10;
 
 export interface Partida {
   /** Momento en que se guardó, en milisegundos; también la identifica. */
@@ -17,19 +20,40 @@ export interface Partida {
   codigo: string;
 }
 
-function leer(): Partida[] {
+export interface Entreno {
+  t: number;
+  /** Nota del draft, de 0 a 100. */
+  nota: number;
+}
+
+function leer<T>(clave: string): T[] {
   try {
-    const x = JSON.parse(localStorage.getItem(CLAVE) ?? '[]');
+    const x = JSON.parse(localStorage.getItem(clave) ?? '[]');
     return Array.isArray(x) ? x : [];
   } catch {
     return [];
   }
 }
 
+function guardar(clave: string, valor: unknown): void {
+  try {
+    localStorage.setItem(clave, JSON.stringify(valor));
+  } catch {
+    // Navegación privada: se mantiene mientras la pestaña esté abierta.
+  }
+}
+
 /** Drafts terminados con su resultado. Se guardan solo en este navegador. */
 @Injectable({ providedIn: 'root' })
 export class Historial {
-  readonly partidas = signal<Partida[]>(leer());
+  readonly partidas = signal(leer<Partida>(CLAVE));
+  private readonly entrenos = signal(leer<Entreno>(CLAVE_ENTRENOS));
+  /** Media de los últimos entrenamientos; null si aún no hay ninguno. */
+  readonly forma = computed(() => {
+    const ultimos = this.entrenos().slice(0, ULTIMOS);
+    if (!ultimos.length) return null;
+    return { media: Math.round(ultimos.reduce((s, e) => s + e.nota, 0) / ultimos.length), cuantos: ultimos.length };
+  });
   readonly ganadas = computed(() => this.partidas().filter((p) => p.gana).length);
   readonly porModo = computed(() => {
     const modos = new Map<string, { gana: number; pierde: number }>();
@@ -52,10 +76,13 @@ export class Historial {
 
   private cambiar(f: (lista: Partida[]) => Partida[]): void {
     this.partidas.update(f);
-    try {
-      localStorage.setItem(CLAVE, JSON.stringify(this.partidas()));
-    } catch {
-      // Navegación privada: se mantiene mientras la pestaña esté abierta.
-    }
+    guardar(CLAVE, this.partidas());
+  }
+
+  /** Cada entrenamiento puntúa una vez: rehacerlo después de ver las soluciones no cuenta. */
+  guardarEntreno(t: number, nota: number): void {
+    if (this.entrenos().some((e) => e.t === t)) return;
+    this.entrenos.update((lista) => [{ t, nota }, ...lista].slice(0, MAXIMO));
+    guardar(CLAVE_ENTRENOS, this.entrenos());
   }
 }

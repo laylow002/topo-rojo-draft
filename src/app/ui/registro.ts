@@ -15,6 +15,9 @@ import { Historial, Partida } from '../core/historial';
           <form method="dialog"><button class="boton">Cerrar</button></form>
         </header>
         @if (historial.partidas(); as lista) {
+          @if (historial.forma(); as f) {
+            <p>Entrenando: nota media de <b>{{ f.media }}</b> en {{ f.cuantos === 1 ? 'el último draft' : 'los últimos ' + f.cuantos + ' drafts' }}.</p>
+          }
           @if (lista.length) {
             <p class="balance">
               <b>{{ pct() }} %</b> de victorias en {{ lista.length }} {{ lista.length === 1 ? 'draft' : 'drafts' }}

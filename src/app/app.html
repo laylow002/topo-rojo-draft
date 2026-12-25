@@ -12,6 +12,11 @@
         </p>
       </details>
     }
+    <nav aria-label="Herramientas">
+      <button type="button" class="boton" [attr.aria-pressed]="draft.entrenando()" (click)="draft.entrenando() ? draft.dejarEntreno() : draft.entrenar()">Entrenar</button>
+      <app-guia />
+      <app-registro />
+    </nav>
   }
 </header>
 

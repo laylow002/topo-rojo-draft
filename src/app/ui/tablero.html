@@ -1,4 +1,4 @@
-<section class="tablero" aria-label="Draft">
+<section class="tablero" aria-label="Draft" [class.entreno]="draft.entrenando()">
   <div class="escenario">
     @if (draft.mapa(); as m) {
       <button type="button" class="mapa" (click)="abrir()">
@@ -28,8 +28,8 @@
             [attr.aria-label]="
               id === null ? l.nombre + ': hueco ' + turno(l.lado, $index) : 'Quitar ' + nombre(id) + ' de ' + l.nombre
             "
-            (click)="draft.tocarHueco(l.lado, $index)"
-            (contextmenu)="$event.preventDefault(); id !== null && draft.tocarHueco(l.lado, $index)"
+            (click)="tocar($event, l.lado, $index)"
+            (contextmenu)="$event.preventDefault(); id !== null && tocar($event, l.lado, $index)"
           >
             <span class="cromo">
               @if (id === null) {
@@ -60,7 +60,7 @@
         @for (id of huecosBan(); track $index) {
           <li>
             @if (id !== null) {
-              <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)" (contextmenu)="$event.preventDefault(); draft.quitarBan(id)">
+              <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="quitarBan($event, id)" (contextmenu)="$event.preventDefault(); quitarBan($event, id)">
                 <img [src]="retrato(id)" [attr.data-id]="id" alt="" width="44" height="44" (error)="reserva($event)">
               </button>
             }
@@ -69,22 +69,34 @@
       </ul>
     </div>
     <p class="estado">
-      {{ porcentaje() === null ? 'La ventaja sale cuando los picks están igualados' : 'Ventaja estimada con los picks actuales' }}
+      @if (draft.aCiegas()) {
+        Entrenamiento: la ventaja y las notas salen al terminar
+      } @else {
+        {{ porcentaje() === null ? 'La ventaja sale cuando los picks están igualados' : 'Ventaja estimada con los picks actuales' }}
+      }
     </p>
     <div class="mandos">
-      <fieldset class="segmentos" [deslizante]="draft.primero()">
-        <legend>Empieza</legend>
-        @for (l of lados; track l.lado) {
-          <label [class]="l.lado">
-            <input type="radio" name="primero" [checked]="draft.primero() === l.lado" (change)="draft.primero.set(l.lado)">
-            {{ l.nombre }}
-          </label>
-        }
-      </fieldset>
+      @if (!draft.entrenando()) {
+        <fieldset class="segmentos" [deslizante]="draft.primero()">
+          <legend>Empieza</legend>
+          @for (l of lados; track l.lado) {
+            <label [class]="l.lado">
+              <input type="radio" name="primero" [checked]="draft.primero() === l.lado" (change)="draft.primero.set(l.lado)">
+              {{ l.nombre }}
+            </label>
+          }
+        </fieldset>
+      }
       <button type="button" class="boton" [disabled]="!draft.puedeDeshacer()" (click)="draft.deshacer()">Deshacer</button>
-      <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
-      <button type="button" class="boton" [disabled]="draft.vacio()" (click)="compartir()">{{ copiado() ? 'Enlace copiado' : 'Compartir' }}</button>
-      <app-registro />
+      @if (draft.entrenando()) {
+        @if (!draft.terminado()) {
+          <button type="button" class="boton" [attr.aria-pressed]="draft.conPistas()" (click)="draft.alternarPistas()">Pistas</button>
+        }
+        <button type="button" class="boton" (click)="draft.dejarEntreno()">Dejar de entrenar</button>
+      } @else {
+        <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
+        <button type="button" class="boton" [disabled]="draft.vacio()" (click)="compartir()">{{ copiado() ? 'Enlace copiado' : 'Compartir' }}</button>
+      }
     </div>
   </div>
 </section>

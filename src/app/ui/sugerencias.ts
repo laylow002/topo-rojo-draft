@@ -1,6 +1,7 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Datos, imagenDeReserva, retrato } from '../core/datos';
 import { Draft, MAX_BANS, OrdenLista } from '../core/draft';
+import { Historial } from '../core/historial';
 import { clave } from '../core/rasgos';
 import { Recomendacion } from '../core/tipos';
 import { Analisis } from './analisis';
@@ -57,10 +58,10 @@ const ERRORES: Record<string, string> = {
 export class Sugerencias {
   protected readonly datos = inject(Datos);
   protected readonly draft = inject(Draft);
+  protected readonly historial = inject(Historial);
   protected readonly retrato = retrato;
   protected readonly reserva = imagenDeReserva;
   protected readonly clases = CLASES;
-  protected readonly ordenes = ORDENES;
   protected readonly maxBans = MAX_BANS;
 
   private readonly injector = inject(Injector);
@@ -73,29 +74,34 @@ export class Sugerencias {
   protected readonly buscandoTag = signal(false);
   protected readonly errorTag = signal('');
 
-  /** Se están marcando los brawlers propios: pulsar uno lo marca en vez de elegirlo. */
-  protected readonly marcando = signal(false);
   protected readonly mios = computed(() => new Set(this.draft.perfil()?.ids));
   protected readonly mirada = signal<{ id: number; caja: DOMRect } | null>(null);
+
+  /** Entrenando sin pistas no se puede ordenar por nota: sería ver la solución. */
+  protected readonly ordenes = computed(() => ORDENES.filter(([o]) => o !== 'nota' || !this.draft.aCiegas()));
+  protected readonly orden = computed<OrdenLista>(() => {
+    const o = this.draft.ordenLista();
+    return o === 'nota' && this.draft.aCiegas() ? 'calidad' : o;
+  });
 
   protected readonly destacados = computed(() => this.draft.sugerencias().slice(0, 6));
   protected readonly lista = computed(() => {
     const q = clave(this.busqueda());
     const c = this.clase();
-    const todas: Recomendacion[] = this.marcando()
+    const todas: Recomendacion[] = this.draft.marcando()
       ? this.datos.brawlers().map((brawler) => ({ brawler, nota: null, motivos: [] }))
       : this.draft.sugerencias();
     const lista = todas.filter((r) => (!q || clave(r.brawler.name).includes(q)) && (!c || r.brawler.cls === c));
-    if (!q && this.draft.ordenLista() === 'nota') return lista;
+    if (!q && this.orden() === 'nota') return lista;
     // Al buscar van primero los que empiezan por lo escrito: Intro elige el primero.
     const empieza = (r: Recomendacion) => (q && clave(r.brawler.name).startsWith(q) ? 0 : 1);
     return lista.sort((a, b) => empieza(a) - empieza(b) || a.brawler.name.localeCompare(b.brawler.name));
   });
   protected readonly grupos = computed<Grupo[]>(() => {
     const lista = this.lista();
-    const orden = this.draft.ordenLista();
+    const orden = this.orden();
     let grupos: Grupo[];
-    if (this.busqueda() || orden === 'nombre' || (orden === 'nota' && this.marcando())) grupos = [{ nombre: '', lista }];
+    if (this.busqueda() || orden === 'nombre' || (orden === 'nota' && this.draft.marcando())) grupos = [{ nombre: '', lista }];
     else if (orden === 'nota')
       grupos = [
         ...NIVELES.map((n, i) => ({
@@ -114,11 +120,19 @@ export class Sugerencias {
   protected readonly todosMarcados = computed(() => this.lista().every((r) => this.mios().has(r.brawler.id)));
 
   protected readonly titulo = computed(() => {
-    if (this.draft.fase() === 'bans') return 'Qué banear';
+    const entrenando = this.draft.entrenando();
+    if (this.draft.fase() === 'bans') return entrenando ? `Banea ${this.draft.bans().length + 1} de ${MAX_BANS / 2}` : 'Qué banear';
     const a = this.draft.activo();
+    if (entrenando && a) return a.lado === 'azul' ? 'Te toca elegir' : 'La máquina elige…';
     if (!a) return 'Tus brawlers';
     return a.lado === 'azul' ? 'Tus mejores picks' : 'Mejores del rival';
   });
+
+  protected readonly consigna = computed(() =>
+    this.draft.fase() === 'bans'
+      ? 'Juega este draft contra la máquina, sin ver notas. Primero banea a los tres que no quieras enfrente; ella banea otros tres.'
+      : 'Piensa en el mapa y en lo que ya ha salido. Al completar los seis picks verás la nota de cada uno.',
+  );
 
   constructor() {
     fetch('api/player')
@@ -127,13 +141,13 @@ export class Sugerencias {
       .catch(() => {});
     escucharGestos(this.host, {
       elegir: (id, pieza, tactil) => {
-        if (this.marcando()) this.draft.alternarMio(id);
+        if (this.draft.marcando()) this.draft.alternarMio(id);
         // Con el dedo no hay clic derecho: al ver los baneos, tocar banea.
         else if (tactil && this.draft.fase() === 'bans') this.banear(id, pieza);
         else this.elegir(id, pieza);
       },
-      banear: (id, pieza) => !this.marcando() && this.banear(id, pieza),
-      mirar: (id, pieza) => this.mirada.set(id && pieza && !this.marcando() ? { id, caja: pieza.getBoundingClientRect() } : null),
+      banear: (id, pieza) => !this.draft.marcando() && this.banear(id, pieza),
+      mirar: (id, pieza) => this.mirada.set(id && pieza && !this.draft.marcando() && !this.draft.aCiegas() ? { id, caja: pieza.getBoundingClientRect() } : null),
     });
     // La ficha se refiere al momento en que se abrió: si cambia el draft, se cierra.
     effect(() => {
@@ -158,7 +172,7 @@ export class Sugerencias {
     const pieza = this.host.querySelector<HTMLElement>('.objetivo');
     if (!pieza) return;
     const id = Number(pieza.dataset['b']);
-    if (this.marcando()) this.draft.alternarMio(id);
+    if (this.draft.marcando()) this.draft.alternarMio(id);
     else if (this.draft.fase() === 'bans' && matchMedia('(hover: none)').matches) this.banear(id, pieza);
     else this.elegir(id, pieza);
     this.limpiar();
@@ -175,7 +189,7 @@ export class Sugerencias {
     } else if (enCampo && e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
       const pieza = this.host.querySelector<HTMLElement>('.objetivo');
-      if (pieza && !this.marcando()) this.banear(Number(pieza.dataset['b']), pieza);
+      if (pieza && !this.draft.marcando()) this.banear(Number(pieza.dataset['b']), pieza);
       this.limpiar();
     } else if (e.key === 'Escape') {
       this.mirada.set(null);
@@ -220,7 +234,7 @@ export class Sugerencias {
   }
 
   protected terminarMarcado(): void {
-    this.marcando.set(false);
+    this.draft.marcando.set(false);
     if (this.mios().size) this.draft.soloMios.set(true);
     else this.olvidar();
   }
