@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error módulo JS sin tipos
-import { acumular, envejecer, estadoVacio, leerFecha, normalizar, pesar, publicar } from '../scripts/agregador.mjs';
+import { acumular, acumularBaneos, envejecer, estadoVacio, leerFecha, normalizar, pesar, publicar } from '../scripts/agregador.mjs';
 
 const AHORA = new Date('2026-12-25T12:00:00Z');
 
@@ -52,6 +52,28 @@ describe('recolector', () => {
     expect(normalizar(p, '#A', 19, AHORA)).toBeNull();
     p.battle.teams[1][2].brawler.trophies = 19;
     expect(normalizar(p, '#A', 19, AHORA)?.rangos).toEqual([22, 19, 19, 19, 19, 19]);
+  });
+
+  it('cuenta los baneos una vez por enfrentamiento, sin repetir brawler', () => {
+    const e = estadoVacio();
+    const lista = ['20261225T100000.000Z', '20261225T100300.000Z'].map((h) => {
+      const p = partida({}, h);
+      p.battle.teams.flat().forEach((j, i) => Object.assign(j, { bannedBrawler: { id: 50 + Math.min(i, 4), name: 'X' } }));
+      return normalizar(p, '#A', 19, AHORA);
+    });
+    for (const p of lista) acumular(e, p);
+    expect(acumularBaneos(e, lista)).toBe(1);
+    const mapa = publicar(e, 19).maps[0];
+    expect([mapa.games, mapa.sets]).toEqual([2, 1]);
+    expect(mapa.bans).toEqual({ 50: 1, 51: 1, 52: 1, 53: 1, 54: 1 });
+  });
+
+  it('una partida sin baneos sigue contando', () => {
+    const e = estadoVacio();
+    const p = normalizar(partida(), '#A', 19, AHORA);
+    acumular(e, p);
+    expect(acumularBaneos(e, [p])).toBe(0);
+    expect(publicar(e, 19).maps[0].sets).toBe(0);
   });
 
   it('un especialista no cuenta más partidas que el tope', () => {

@@ -31,6 +31,8 @@ export function envejecer(estado, ahora) {
   for (const [k, mapa] of Object.entries(estado.maps)) {
     mapa.games *= f;
     reducir(mapa.b);
+    mapa.sets = (mapa.sets ?? 0) * f;
+    for (const id of Object.keys((mapa.bans ??= {}))) mapa.bans[id] *= f;
     if (mapa.games < 0.5) delete estado.maps[k];
   }
   reducir(estado.syn);
@@ -58,12 +60,17 @@ export function normalizar(item, tag, minRank, ahora) {
   if (mio < 0) return null;
   const ganador = b.result === 'victory' ? mio : 1 - mio;
   const tags = jugadores.map((p) => p.tag);
+  // Las partidas de un mismo enfrentamiento (al mejor de tres) comparten jugadores, picks y baneos.
+  const draft = [item.event.map, ...jugadores.map((p) => `${p.tag}:${p.brawler.id}`).sort()].join();
   const hash = createHash('sha256').update(item.battleTime + [...tags].sort().join()).digest('base64url').slice(0, 10);
   return {
     hash,
     dia: Math.floor(fecha / DIA),
     tags,
     rangos,
+    draft,
+    // Cada jugador trae el brawler que baneó (desde la actualización de noviembre de 2026).
+    bans: [...new Set(jugadores.map((p) => p.bannedBrawler?.id).filter(Boolean))],
     mapa: { id: item.event.id, name: item.event.map, mode: item.event.mode ?? b.mode },
     gana: b.teams[ganador].map((p) => p.brawler.id),
     pierde: b.teams[1 - ganador].map((p) => p.brawler.id),
@@ -127,6 +134,20 @@ export function acumular(estado, p) {
   return true;
 }
 
+/** Suma los baneos una vez por enfrentamiento, no por partida. Devuelve cuántos enfrentamientos traían baneos. */
+export function acumularBaneos(estado, partidas) {
+  const vistos = new Set();
+  for (const p of partidas) {
+    if (!p.bans.length || vistos.has(p.draft)) continue;
+    vistos.add(p.draft);
+    const mapa = estado.maps[claveMapa(p.mapa)];
+    mapa.sets = (mapa.sets ?? 0) + 1;
+    mapa.bans ??= {};
+    for (const id of p.bans) mapa.bans[id] = (mapa.bans[id] ?? 0) + 1;
+  }
+  return vistos.size;
+}
+
 /** Versión pública: redondeada y sin las huellas de partidas. */
 export function publicar(estado, minRank) {
   const r = (n) => Math.round(n * 10) / 10;
@@ -138,7 +159,13 @@ export function publicar(estado, minRank) {
     games: estado.games,
     minRank,
     brawlers: estado.brawlers,
-    maps: Object.values(estado.maps).map((m) => ({ ...m, games: r(m.games), b: tabla(m.b) })),
+    maps: Object.values(estado.maps).map((m) => ({
+      ...m,
+      games: r(m.games),
+      b: tabla(m.b),
+      sets: r(m.sets ?? 0),
+      bans: Object.fromEntries(Object.entries(m.bans ?? {}).map(([id, n]) => [id, r(n)])),
+    })),
     syn: tabla(estado.syn),
     vs: tabla(estado.vs),
   };

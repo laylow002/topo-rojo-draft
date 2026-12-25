@@ -11,7 +11,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
-import { acumular, envejecer, estadoVacio, normalizar, pesar, publicar } from './agregador.mjs';
+import { acumular, acumularBaneos, envejecer, estadoVacio, normalizar, pesar, publicar } from './agregador.mjs';
 import { limpiarClave } from './clave.mjs';
 
 const TOKEN = limpiarClave(process.env.BRAWL_API_TOKEN);
@@ -22,7 +22,10 @@ const MIN_RANK = Number(process.env.MIN_RANK || 19);
 const TOPE_JUGADOR = Number(process.env.TOPE_JUGADOR || 4);
 const DIR = process.env.DIR_DATOS || 'datos';
 const HILOS = 8;
-const REGIONES = ['global', 'ES', 'MX', 'AR', 'BR', 'US', 'FR', 'DE', 'IT', 'PL', 'TR', 'JP', 'KR', 'SG'];
+const REGIONES = (
+  'global ES MX AR BR US FR DE IT PL TR JP KR SG PT GB NL BE CH AT SE NO DK FI CZ HU RO GR UA IL ' +
+  'CL CO PE EC BO UY VE CR CA AU TW HK MY TH VN ID PH IN SA AE EG MA'
+).split(' ');
 
 if (!TOKEN) {
   console.error('Falta BRAWL_API_TOKEN');
@@ -59,7 +62,7 @@ let estado = await readFile(join(DIR, 'estado.json'), 'utf8').then(JSON.parse, (
   if (err.code === 'ENOENT') return estadoVacio();
   throw err;
 });
-const criterio = `rango ${MIN_RANK}, tope ${TOPE_JUGADOR}`;
+const criterio = `rango ${MIN_RANK}, tope ${TOPE_JUGADOR}, con baneos`;
 if (estado.criterio !== criterio) {
   // Lo guardado ya está sumado: si cambia qué partidas cuentan, o cuánto, hay que empezar de cero.
   if (estado.games) console.log(`Cambia el criterio a «${criterio}»: descarto ${Math.round(estado.games)} partidas anteriores`);
@@ -69,11 +72,14 @@ envejecer(estado, new Date(inicio));
 
 for (const b of (await api('/brawlers'))?.items ?? []) estado.brawlers[b.id] = b.name;
 
-const semillas = [];
+const listas = [];
 for (const region of REGIONES) {
   const lista = await api(`/rankings/${region}/players?limit=200`);
-  semillas.push(...(lista?.items ?? []).map((p) => p.tag));
+  listas.push((lista?.items ?? []).map((p) => p.tag));
 }
+// Primero los mejores de cada país, luego los siguientes, para que no mande una sola región.
+const semillas = [];
+for (let i = 0; i < 200; i++) for (const lista of listas) if (lista[i]) semillas.push(lista[i]);
 
 const vistos = new Set();
 const prioritarios = []; // vistos en partidas de rango alto: dan muchas más partidas útiles
@@ -129,6 +135,7 @@ for (const p of partidas.values()) {
   acumular(estado, p);
   for (const r of p.rangos) rangos[r] = (rangos[r] ?? 0) + 1;
 }
+const enfrentamientos = acumularBaneos(estado, partidas.values());
 
 estado.updatedAt = new Date(inicio).toISOString();
 estado.since ??= estado.updatedAt;
@@ -136,6 +143,16 @@ await writeFile(join(DIR, 'estado.json'), JSON.stringify(estado));
 await writeFile(join(DIR, 'stats.json'), JSON.stringify(publicar(estado, MIN_RANK)));
 console.log(`${consultados} jugadores, ${partidas.size} partidas nuevas, ${estado.games} en total, ${fallos} fallos`);
 console.log('Jugadores por rango en las partidas nuevas:', JSON.stringify(rangos));
+
+const conBaneos = [...partidas.values()].filter((p) => p.bans.length).length;
+const cuenta = {};
+for (const m of Object.values(estado.maps)) for (const [id, n] of Object.entries(m.bans ?? {})) cuenta[id] = (cuenta[id] ?? 0) + n;
+const sets = Object.values(estado.maps).reduce((s, m) => s + (m.sets ?? 0), 0);
+const masBaneados = Object.entries(cuenta)
+  .sort(([, a], [, b]) => b - a)
+  .slice(0, 12)
+  .map(([id, n]) => `${estado.brawlers[id]} ${((100 * n) / sets).toFixed(1)} %`);
+console.log(`${conBaneos} partidas nuevas con baneos (${enfrentamientos} enfrentamientos). Más baneados: ${masBaneados.join(', ')}`);
 
 const porBrawler = {};
 for (const [k, n] of veces) {
