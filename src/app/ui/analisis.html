@@ -1,0 +1,50 @@
+@if (analisis(); as a) {
+  <section class="analisis" aria-labelledby="titulo-analisis">
+    <div>
+      <h2 id="titulo-analisis" aria-live="polite">{{ a.titulo }}</h2>
+      <p>{{ a.resumen }}</p>
+      <table>
+        <caption>Quién gana cada cruce, en puntos de victoria para tu equipo</caption>
+        <thead>
+          <tr>
+            <td></td>
+            @for (r of a.rojo; track r) {
+              <th scope="col"><img [src]="retrato(r)" alt="" width="56" height="56" (error)="reserva($event)">{{ nombre(r) }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of a.filas; track f.id) {
+            <tr>
+              <th scope="row"><img [src]="retrato(f.id)" alt="" width="56" height="56" (error)="reserva($event)">{{ nombre(f.id) }}</th>
+              @for (c of f.cruces; track $index) {
+                <td [class]="c > 0 ? 'azul' : 'rojo'" [style.--fuerza.%]="intensidad(c)">{{ signo(c) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div>
+      <h3>Qué cambiaría en tu equipo</h3>
+      @for (c of a.cambios; track c.entra) {
+        <button type="button" class="cambio" (click)="draft.reemplazar('azul', c.i, c.entra)">
+          <img [src]="retrato(c.sale)" alt="" width="56" height="56" (error)="reserva($event)">
+          <img [src]="retrato(c.entra)" alt="" width="56" height="56" (error)="reserva($event)">
+          <span>{{ nombre(c.entra) }} por {{ nombre(c.sale) }}<small>Pasas del {{ a.pct }} % al {{ c.pct }} %</small></span>
+        </button>
+      } @empty {
+        <p>Nada: ningún cambio suelto mejora este equipo.</p>
+      }
+
+      <h3>¿Cómo ha acabado?</h3>
+      <div class="resultado">
+        <button type="button" class="boton" [attr.aria-pressed]="guardado() === true" (click)="guardar(true)">Victoria</button>
+        <button type="button" class="boton" [attr.aria-pressed]="guardado() === false" (click)="guardar(false)">Derrota</button>
+        <button type="button" class="boton principal" (click)="draft.reiniciar()">Nuevo draft</button>
+      </div>
+      <p class="truco-fijo">{{ guardado() === null ? 'Se guarda en tu historial, solo en este navegador.' : 'Guardado en tu historial.' }}</p>
+    </div>
+  </section>
+}

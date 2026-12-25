@@ -42,6 +42,12 @@ export function despegar(origen: HTMLImageElement | null | undefined, id: number
   };
 }
 
+/** Sacudida corta: eso no se puede hacer. */
+export function negar(e: Element | null): void {
+  if (calma.matches) return;
+  e?.animate({ transform: ['none', 'translateX(-6px)', 'translateX(5px)', 'translateX(-3px)', 'none'] }, { duration: 260 });
+}
+
 /** Al cambiar la lista, cada elemento se desliza a su nuevo sitio y los que llegan aparecen en cascada. */
 @Directive({ selector: '[reordena]' })
 export class Reordena {

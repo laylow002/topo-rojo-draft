@@ -1,0 +1,14 @@
+{
+  "name": "Topo Rojo Draft",
+  "short_name": "Topo Rojo",
+  "description": "Picks y baneos para Ranked de Brawl Stars",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0e",
+  "theme_color": "#0b0b0e",
+  "icons": [
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "og.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

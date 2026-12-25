@@ -43,11 +43,15 @@ const PESO_ENTRENAMIENTO = 0.03;
 /** En cada set del Mundial salen unos 11,5 brawlers de 111 entre picks y baneos. */
 const PRESENCIA_MEDIA = 0.104;
 
+/** Uso mínimo en el mapa para salir en la ficha de otro: un counter que nadie juega no ayuda. */
+const USO_FICHA = 0.01;
+
 /** Peso de los counters que el rival aún puede elegir. */
 const RIESGO = 0.45;
 
 const logit = (p: number) => Math.log(p / (1 - p));
 const sigmoide = (x: number) => 1 / (1 + Math.exp(-x));
+const puntos = (v: number) => (sigmoide(v) - 0.5) * 100;
 const media = (par: Par | undefined, previo: number, k: number) =>
   ((par?.[1] ?? 0) + k * previo) / ((par?.[0] ?? 0) + k);
 
@@ -71,6 +75,26 @@ export interface Fuerza {
   mundial: { picks: number; bans: number; sets: number; parte: number } | null;
   /** Hay partidas de sobra en el mapa y casi nadie lo elige. */
   raro: boolean;
+}
+
+/** Otro brawler y los puntos de victoria (%) que da o quita. */
+export interface Cruce {
+  id: number;
+  puntos: number;
+}
+export interface Ficha {
+  fuerza: Fuerza;
+  gana: Cruce[];
+  pierde: Cruce[];
+  combina: Cruce[];
+}
+export interface Cambio {
+  /** Posición en el equipo del brawler que sale. */
+  i: number;
+  sale: number;
+  entra: number;
+  /** Probabilidad de ganar con el cambio hecho. */
+  ventaja: number;
 }
 
 interface DatosMapa {
@@ -232,6 +256,40 @@ export class Motor {
       })
       .sort((a, b) => this.orden(a, b))
       .map((r) => this.puntuar(r));
+  }
+
+  /** A quién gana, contra quién pierde y con quién combina, entre los brawlers que se juegan en el mapa. */
+  ficha(id: number, mapa: Mapa, rivales: number[], aliados: number[]): Ficha {
+    const jugados = (ids: number[]) =>
+      ids.filter((x) => {
+        const f = this.fuerza(x, mapa);
+        return x !== id && !this.excluidos.has(x) && (f.partidasMapa < 1000 || f.uso >= USO_FICHA);
+      });
+    const cruces = jugados(rivales).map((x) => ({ id: x, puntos: puntos(this.contra(id, x)) }));
+    const parejas = jugados(aliados).map((x) => ({ id: x, puntos: puntos(this.junto(id, x)) }));
+    const mejores = (xs: Cruce[], signo: number) =>
+      xs.filter((x) => x.puntos * signo >= 0.5).sort((a, b) => signo * (b.puntos - a.puntos)).slice(0, 4);
+    return { fuerza: this.fuerza(id, mapa), gana: mejores(cruces, 1), pierde: mejores(cruces, -1), combina: mejores(parejas, 1) };
+  }
+
+  /** Puntos de victoria que saca `a` a `b` en su cruce, aparte de lo buenos que sean los dos. */
+  cruce(a: number, b: number): number {
+    return puntos(this.contra(a, b));
+  }
+
+  /** Los tres recambios que más mejoran el equipo `mios`, sin repetir quién entra. Suben al menos un punto. */
+  cambios(mapa: Mapa, mios: number[], suyos: number[], disponibles: Brawler[]): Cambio[] {
+    const minimo = this.ventaja(mios, suyos, mapa) + 0.01;
+    const entran = new Set<number>();
+    return disponibles
+      .filter((b) => !this.excluidos.has(b.id) && !this.fuerza(b.id, mapa).raro)
+      .flatMap((b) =>
+        mios.map((sale, i) => ({ i, sale, entra: b.id, ventaja: this.ventaja(mios.map((x, k) => (k === i ? b.id : x)), suyos, mapa) })),
+      )
+      .filter((c) => c.ventaja >= minimo)
+      .sort((a, b) => b.ventaja - a.ventaja)
+      .filter((c) => !entran.has(c.entra) && entran.add(c.entra))
+      .slice(0, 3);
   }
 
   /** Media de los cinco peores counters que el rival aún puede sacar. */

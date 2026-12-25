@@ -1,9 +1,12 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Datos } from './datos';
+import { codificar, descodificar } from './enlace';
 import { Lado, Mapa, Recomendacion } from './tipos';
 
 export const MAX_BANS = 6;
 const CLAVE = 'topo-rojo-draft';
+/** El draft a medias se guarda en la pestaña para no perderlo al recargar. */
+const CLAVE_ACTUAL = 'topo-rojo-draft-actual';
 
 export type OrdenLista = 'calidad' | 'nombre' | 'nota';
 
@@ -32,10 +35,10 @@ interface Guardado {
   soloMios?: boolean;
   ordenLista?: OrdenLista;
 }
+/** Los brawlers que usa el jugador: marcados a mano (sin tag ni nombre) o leídos de su perfil. */
 export interface Perfil {
   tag: string;
   nombre: string;
-  /** Brawlers a nivel 11, el mínimo para jugar Ranked. */
   ids: number[];
 }
 
@@ -47,10 +50,22 @@ function leer(): Guardado {
   }
 }
 
+/** El draft de un enlace compartido o, si no hay, el que estaba a medias en esta pestaña. */
+function leerActual(): string | null {
+  const enlace = /^#d=(.+)$/.exec(location.hash)?.[1];
+  if (enlace) history.replaceState(null, '', location.pathname);
+  try {
+    return enlace ?? sessionStorage.getItem(CLAVE_ACTUAL);
+  } catch {
+    return enlace ?? null;
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class Draft {
   private readonly datos = inject(Datos);
   private readonly guardado = leer();
+  private pendiente = leerActual();
 
   private readonly estado = signal<Estado>(VACIO);
   private readonly historial = signal<Estado[]>([]);
@@ -117,6 +132,9 @@ export class Draft {
     return lista.filter((r) => permitidos.has(r.brawler.id));
   });
 
+  /** El draft en texto: mapa, quién empieza, baneos y picks. */
+  readonly codigo = computed(() => codificar({ mapa: this.mapa()?.id ?? 0, primero: this.primero(), ...this.estado() }));
+
   /** Probabilidad estimada del equipo azul; null hasta que ambos tengan algún pick. */
   readonly ventaja = computed<number | null>(() => {
     const mapa = this.mapa();
@@ -140,22 +158,72 @@ export class Draft {
         // Navegación privada: se sigue sin guardar.
       }
     });
+    effect(() => {
+      if (!this.datos.listo()) return;
+      if (this.pendiente) {
+        const codigo = this.pendiente;
+        this.pendiente = null;
+        untracked(() => {
+          this.abrir(codigo);
+          // Deshacer no debe vaciar lo que se acaba de recuperar.
+          this.historial.set([]);
+        });
+      }
+      const [codigo, vacio] = [this.codigo(), this.fuera().size === 0];
+      try {
+        if (vacio) sessionStorage.removeItem(CLAVE_ACTUAL);
+        else sessionStorage.setItem(CLAVE_ACTUAL, codigo);
+      } catch {
+        // Igual que arriba.
+      }
+    });
+    // Un enlace compartido que se abre en una pestaña donde ya estaba la web.
+    addEventListener('hashchange', () => {
+      const codigo = location.hash.startsWith('#d=') ? leerActual() : null;
+      if (codigo) this.abrir(codigo);
+    });
+  }
+
+  /** Abre un draft guardado o compartido. Devuelve false si el texto no vale. */
+  abrir(codigo: string): boolean {
+    const d = descodificar(codigo, new Set(this.datos.brawlers().map((b) => b.id)));
+    if (!d) return false;
+    if (this.datos.mapas().some((m) => m.id === d.mapa)) this.mapaId.set(d.mapa);
+    this.primero.set(d.primero);
+    const empezado = d.bans.length === MAX_BANS || llenos(d.azul).length + llenos(d.rojo).length > 0;
+    this.cambiar(() => ({ bans: d.bans, azul: d.azul, rojo: d.rojo, fase: empezado ? 'picks' : 'bans', elegido: null }));
+    return true;
   }
 
   elegirMapa(m: Mapa): void {
     this.mapaId.set(m.id);
   }
 
-  /** Acción principal sobre un brawler: banear o elegir, según la fase. */
-  usar(id: number): void {
-    if (this.fuera().has(id)) return;
-    if (this.fase() === 'bans') {
-      this.banear(id);
-      return;
-    }
-    const h = this.activo();
-    if (!h) return;
-    this.cambiar((e) => ({ ...e, elegido: null, [h.lado]: e[h.lado].map((x, i) => (i === h.i ? id : x)) }));
+  /** Pone el brawler en el hueco que toca, aunque se estén viendo los baneos. */
+  elegir(id: number): void {
+    const e = this.estado();
+    const h = e.elegido ?? this.orden().find((x) => e[x.lado][x.i] === null);
+    if (h && !this.fuera().has(id)) this.reemplazar(h.lado, h.i, id);
+  }
+
+  reemplazar(lado: Lado, i: number, id: number): void {
+    this.cambiar((e) => ({ ...e, fase: 'picks', elegido: null, [lado]: e[lado].map((x, k) => (k === i ? id : x)) }));
+  }
+
+  /** Probabilidad de tu equipo si el que elige ahora coge a este brawler; null si quedarían desiguales. */
+  conPick(id: number): number | null {
+    const [mapa, lado, e] = [this.mapa(), this.activo()?.lado, this.estado()];
+    if (!mapa || !lado) return null;
+    const equipos = { azul: llenos(e.azul), rojo: llenos(e.rojo) };
+    equipos[lado] = [...equipos[lado], id];
+    if (equipos.azul.length !== equipos.rojo.length) return null;
+    return this.datos.motor().ventaja(equipos.azul, equipos.rojo, mapa);
+  }
+
+  /** Marca o desmarca un brawler como propio. */
+  alternarMio(id: number): void {
+    const p = this.perfil() ?? { tag: '', nombre: '', ids: [] };
+    this.perfil.set({ ...p, ids: p.ids.includes(id) ? p.ids.filter((x) => x !== id) : [...p.ids, id] });
   }
 
   banear(id: number): void {

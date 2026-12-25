@@ -108,6 +108,33 @@ describe('con estadísticas', () => {
     expect(puesto(lista, 'Brock')).toBeLessThan(puesto(lista, 'Charlie'));
   });
 
+  it('la ficha solo enseña brawlers que se juegan en el mapa y no enseña a Bea', () => {
+    const [vince, brock, ash, bea] = ['Vince', 'Brock', 'Ash', 'Bea'].map(id);
+    const rock = maps.find((x) => clave(x.name) === 'bellesrock')! as Mapa;
+    const par = (x: number) => (vince < x ? `${vince}-${x}` : `${x}-${vince}`);
+    const pierde = (x: number): [number, number] => (vince < x ? [4000, 1800] : [4000, 2200]);
+    const motor = new Motor(brawlers, stats({
+      ajustado: true,
+      maps: [{ ...rock, games: 60000, b: { [vince]: [12000, 6000], [brock]: [30000, 15000], [ash]: [50, 25], [bea]: [9000, 5000] } }],
+      vs: Object.fromEntries([brock, ash, bea].map((x) => [par(x), pierde(x)])),
+    }));
+    const f = motor.ficha(vince, rock, [brock, ash, bea], []);
+    expect(f.pierde.map((c) => c.id)).toEqual([brock]);
+    expect(f.pierde[0].puntos).toBeLessThan(-3);
+  });
+
+  it('propone cambios que mejoran el equipo y calcula bien el resultado', () => {
+    const m = mapa('Parallel Plays');
+    const motor = new Motor(brawlers);
+    const [mios, suyos] = [['Piper', 'Tick', 'Bull'].map(id), ['Rosa', 'Lou', 'Emz'].map(id)];
+    const libres = brawlers.filter((x) => ![...mios, ...suyos].includes(x.id));
+    const cambios = motor.cambios(m, mios, suyos, libres);
+    const [primero] = cambios;
+    expect(new Set(cambios.map((c) => c.entra)).size).toBe(cambios.length);
+    expect(primero.ventaja).toBeGreaterThan(motor.ventaja(mios, suyos, m));
+    expect(motor.ventaja(mios.map((x, i) => (i === primero.i ? primero.entra : x)), suyos, m)).toBeCloseTo(primero.ventaja);
+  });
+
   it('ser counter no basta para subir a quien casi nadie usa en el mapa', () => {
     const [ash, brock, vince] = [id('Ash'), id('Brock'), id('Vince')];
     const rock = maps.find((x) => clave(x.name) === 'bellesrock')! as Mapa;

@@ -30,6 +30,7 @@
               id === null ? l.nombre + ': hueco ' + turno(l.lado, $index) : 'Quitar ' + nombre(id) + ' de ' + l.nombre
             "
             (click)="draft.tocarHueco(l.lado, $index)"
+            (contextmenu)="$event.preventDefault(); id !== null && draft.tocarHueco(l.lado, $index)"
           >
             <span class="cromo">
               @if (id === null) {
@@ -60,7 +61,7 @@
         @for (id of huecosBan(); track $index) {
           <li>
             @if (id !== null) {
-              <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)">
+              <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)" (contextmenu)="$event.preventDefault(); draft.quitarBan(id)">
                 <img [src]="retrato(id)" [attr.data-id]="id" alt="" width="44" height="44" (error)="reserva($event)">
               </button>
             }
@@ -83,6 +84,8 @@
       </fieldset>
       <button type="button" class="boton" [disabled]="!draft.puedeDeshacer()" (click)="draft.deshacer()">Deshacer</button>
       <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
+      <button type="button" class="boton" [disabled]="draft.vacio()" (click)="compartir()">{{ copiado() ? 'Enlace copiado' : 'Compartir' }}</button>
+      <app-registro />
     </div>
   </div>
 </section>

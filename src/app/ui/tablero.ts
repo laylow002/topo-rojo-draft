@@ -3,10 +3,11 @@ import { Datos, imagenDeReserva, MODOS, plano, retrato } from '../core/datos';
 import { Draft, MAX_BANS } from '../core/draft';
 import { Lado, Mapa } from '../core/tipos';
 import { Cuenta, Deslizante } from './movimiento';
+import { Registro } from './registro';
 
 @Component({
   selector: 'app-tablero',
-  imports: [Cuenta, Deslizante],
+  imports: [Cuenta, Deslizante, Registro],
   templateUrl: './tablero.html',
 })
 export class Tablero {
@@ -39,6 +40,21 @@ export class Tablero {
     const v = this.draft.ventaja();
     return v === null ? null : Math.round(v * 100);
   });
+
+  protected readonly copiado = signal(false);
+
+  /** En el móvil abre el menú de compartir; en el ordenador copia el enlace. */
+  protected async compartir(): Promise<void> {
+    const url = `${location.origin}/#d=${this.draft.codigo()}`;
+    try {
+      if (navigator.share && matchMedia('(hover: none)').matches) return await navigator.share({ title: 'Topo Rojo Draft', url });
+      await navigator.clipboard.writeText(url);
+      this.copiado.set(true);
+      setTimeout(() => this.copiado.set(false), 1800);
+    } catch {
+      // Se ha cerrado el menú de compartir o no hay permiso para copiar.
+    }
+  }
 
   protected modo(id: string): string {
     return MODOS[id] ?? id;

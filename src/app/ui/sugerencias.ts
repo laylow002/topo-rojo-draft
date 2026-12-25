@@ -1,9 +1,12 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Datos, imagenDeReserva, retrato } from '../core/datos';
 import { Draft, MAX_BANS, OrdenLista } from '../core/draft';
 import { clave } from '../core/rasgos';
 import { Recomendacion } from '../core/tipos';
-import { despegar, Deslizante, Reordena } from './movimiento';
+import { Analisis } from './analisis';
+import { Ficha } from './ficha';
+import { escucharGestos } from './gestos';
+import { despegar, Deslizante, negar, Reordena } from './movimiento';
 
 const CLASES: [string, string][] = [
   ['Tank', 'Tanques'],
@@ -27,6 +30,19 @@ const ORDENES: [OrdenLista, string][] = [
   ['nombre', 'Nombre'],
   ['nota', 'Nota'],
 ];
+/** Al ordenar por nota se separan por niveles, como una tier list del mapa. */
+const NIVELES: { nombre: string; tono: string; desde: number }[] = [
+  { nombre: 'De los mejores aquí', tono: 'nivel-s', desde: 75 },
+  { nombre: 'Buenos', tono: 'nivel-a', desde: 55 },
+  { nombre: 'Normales', tono: 'nivel-b', desde: 35 },
+  { nombre: 'Flojos', tono: 'nivel-c', desde: 0 },
+];
+interface Grupo {
+  nombre: string;
+  lista: Recomendacion[];
+  rar?: number;
+  tono?: string;
+}
 const ERRORES: Record<string, string> = {
   'tag-invalido': 'Ese tag no es válido. Lo ves en tu perfil del juego y empieza por #.',
   'no-existe': 'No hay ningún jugador con ese tag.',
@@ -34,7 +50,8 @@ const ERRORES: Record<string, string> = {
 
 @Component({
   selector: 'app-sugerencias',
-  imports: [Deslizante, Reordena],
+  imports: [Analisis, Deslizante, Ficha, Reordena],
+  host: { '(document:keydown)': 'tecla($event)' },
   templateUrl: './sugerencias.html',
 })
 export class Sugerencias {
@@ -56,32 +73,50 @@ export class Sugerencias {
   protected readonly buscandoTag = signal(false);
   protected readonly errorTag = signal('');
 
+  /** Se están marcando los brawlers propios: pulsar uno lo marca en vez de elegirlo. */
+  protected readonly marcando = signal(false);
+  protected readonly mios = computed(() => new Set(this.draft.perfil()?.ids));
+  protected readonly mirada = signal<{ id: number; caja: DOMRect } | null>(null);
+
   protected readonly destacados = computed(() => this.draft.sugerencias().slice(0, 6));
   protected readonly lista = computed(() => {
     const q = clave(this.busqueda());
     const c = this.clase();
-    const lista = this.draft
-      .sugerencias()
-      .filter((r) => (!q || clave(r.brawler.name).includes(q)) && (!c || r.brawler.cls === c));
+    const todas: Recomendacion[] = this.marcando()
+      ? this.datos.brawlers().map((brawler) => ({ brawler, nota: null, motivos: [] }))
+      : this.draft.sugerencias();
+    const lista = todas.filter((r) => (!q || clave(r.brawler.name).includes(q)) && (!c || r.brawler.cls === c));
     if (!q && this.draft.ordenLista() === 'nota') return lista;
     // Al buscar van primero los que empiezan por lo escrito: Intro elige el primero.
     const empieza = (r: Recomendacion) => (q && clave(r.brawler.name).startsWith(q) ? 0 : 1);
     return lista.sort((a, b) => empieza(a) - empieza(b) || a.brawler.name.localeCompare(b.brawler.name));
   });
-  protected readonly grupos = computed<{ nombre: string; lista: Recomendacion[] }[]>(() => {
+  protected readonly grupos = computed<Grupo[]>(() => {
     const lista = this.lista();
-    if (this.busqueda() || this.draft.ordenLista() !== 'calidad') return [{ nombre: '', lista }];
-    const sinCalidad = lista.filter((r) => !r.brawler.rar);
-    return [
-      ...CALIDADES.map((c) => ({ nombre: c.nombre, lista: lista.filter((r) => c.rar.includes(r.brawler.rar ?? 0)) })),
-      { nombre: 'Nuevos', lista: sinCalidad },
-    ].filter((g) => g.lista.length);
+    const orden = this.draft.ordenLista();
+    let grupos: Grupo[];
+    if (this.busqueda() || orden === 'nombre' || (orden === 'nota' && this.marcando())) grupos = [{ nombre: '', lista }];
+    else if (orden === 'nota')
+      grupos = [
+        ...NIVELES.map((n, i) => ({
+          ...n,
+          lista: lista.filter((r) => r.nota !== null && r.nota >= n.desde && r.nota < (NIVELES[i - 1]?.desde ?? 101)),
+        })),
+        { nombre: 'No recomendados', lista: lista.filter((r) => r.nota === null) },
+      ];
+    else
+      grupos = [
+        ...CALIDADES.map((c) => ({ nombre: c.nombre, rar: c.rar[1] ?? c.rar[0], lista: lista.filter((r) => c.rar.includes(r.brawler.rar ?? 0)) })),
+        { nombre: 'Nuevos', lista: lista.filter((r) => !r.brawler.rar) },
+      ];
+    return grupos.filter((g) => g.lista.length);
   });
+  protected readonly todosMarcados = computed(() => this.lista().every((r) => this.mios().has(r.brawler.id)));
 
   protected readonly titulo = computed(() => {
     if (this.draft.fase() === 'bans') return 'Qué banear';
     const a = this.draft.activo();
-    if (!a) return 'Draft completo';
+    if (!a) return 'Tus brawlers';
     return a.lado === 'azul' ? 'Tus mejores picks' : 'Mejores del rival';
   });
 
@@ -90,6 +125,21 @@ export class Sugerencias {
       .then((r) => (r.ok ? r.json() : null))
       .then((r) => this.tagDisponible.set(r?.disponible === true))
       .catch(() => {});
+    escucharGestos(this.host, {
+      elegir: (id, pieza, tactil) => {
+        if (this.marcando()) this.draft.alternarMio(id);
+        // Con el dedo no hay clic derecho: al ver los baneos, tocar banea.
+        else if (tactil && this.draft.fase() === 'bans') this.banear(id, pieza);
+        else this.elegir(id, pieza);
+      },
+      banear: (id, pieza) => !this.marcando() && this.banear(id, pieza),
+      mirar: (id, pieza) => this.mirada.set(id && pieza && !this.marcando() ? { id, caja: pieza.getBoundingClientRect() } : null),
+    });
+    // La ficha se refiere al momento en que se abrió: si cambia el draft, se cierra.
+    effect(() => {
+      this.draft.codigo();
+      this.mirada.set(null);
+    });
   }
 
   protected tono(nota: number | null): string {
@@ -99,29 +149,74 @@ export class Sugerencias {
 
   protected primero(e: Event): void {
     e.preventDefault();
-    const r = this.lista()[0];
-    if (r && this.busqueda()) this.usar(r.brawler.id);
+    const pieza = this.host.querySelector<HTMLElement>('.objetivo');
+    if (!pieza) return;
+    const id = Number(pieza.dataset['b']);
+    if (this.marcando()) this.draft.alternarMio(id);
+    else if (this.draft.fase() === 'bans' && matchMedia('(hover: none)').matches) this.banear(id, pieza);
+    else this.elegir(id, pieza);
+    this.limpiar();
   }
 
-  protected usar(id: number, e?: Event): void {
-    this.mover(id, e, () => this.draft.usar(id));
+  /** Atajos: escribir en cualquier sitio busca, Mayús+Intro banea y Ctrl+Z deshace. */
+  protected tecla(e: KeyboardEvent): void {
+    const campo = this.campo()?.nativeElement;
+    const enCampo = e.target === campo;
+    if (document.querySelector('dialog[open]') || (!enCampo && (e.target as Element).matches('input[type="text"], input[type="search"]'))) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !(enCampo && this.busqueda())) {
+      e.preventDefault();
+      this.draft.deshacer();
+    } else if (enCampo && e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      const pieza = this.host.querySelector<HTMLElement>('.objetivo');
+      if (pieza && !this.marcando()) this.banear(Number(pieza.dataset['b']), pieza);
+      this.limpiar();
+    } else if (e.key === 'Escape') {
+      this.mirada.set(null);
+      if (enCampo) {
+        this.limpiar();
+        campo?.blur();
+      }
+    } else if (!enCampo && campo && !e.ctrlKey && !e.metaKey && !e.altKey && /^[\p{L}\d]$/u.test(e.key)) {
+      // El navegador escribe la letra en el campo recién enfocado.
+      campo.focus({ preventScroll: true });
+    }
+  }
+
+  private elegir(id: number, pieza: HTMLElement): void {
+    this.mover(id, pieza, () => this.draft.elegir(id));
+  }
+
+  private banear(id: number, pieza: HTMLElement): void {
+    if (this.draft.bans().length === MAX_BANS) return negar(document.querySelector('.bans ul'));
+    this.mover(id, pieza, () => this.draft.banear(id));
+  }
+
+  /** Aplica el cambio y lleva el retrato pulsado hasta su hueco. */
+  private mover(id: number, pieza: HTMLElement, cambio: () => void): void {
+    const aterrizar = despegar(pieza.querySelector('img'), id);
+    cambio();
+    this.limpiar();
+    afterNextRender(aterrizar, { injector: this.injector });
+  }
+
+  private limpiar(): void {
     this.busqueda.set('');
     // Si se escribe y se pulsa Intro en el mismo ciclo, el enlace de Angular no ve ningún cambio.
     const campo = this.campo();
     if (campo) campo.nativeElement.value = '';
   }
 
-  protected banear(e: Event, id: number): void {
-    e.preventDefault();
-    this.mover(id, e, () => this.draft.banear(id));
+  /** Marca los brawlers que se ven con el filtro actual, o los quita si ya estaban todos. */
+  protected marcarVisibles(): void {
+    const todos = this.todosMarcados();
+    for (const r of this.lista()) if (this.mios().has(r.brawler.id) === todos) this.draft.alternarMio(r.brawler.id);
   }
 
-  /** Aplica el cambio y lleva el retrato pulsado hasta su hueco. */
-  private mover(id: number, e: Event | undefined, cambio: () => void): void {
-    const pulsado = (e?.currentTarget as HTMLElement | undefined) ?? this.host.querySelector('.rejilla button');
-    const aterrizar = despegar(pulsado?.querySelector('img'), id);
-    cambio();
-    afterNextRender(aterrizar, { injector: this.injector });
+  protected terminarMarcado(): void {
+    this.marcando.set(false);
+    if (this.mios().size) this.draft.soloMios.set(true);
+    else this.olvidar();
   }
 
   protected async buscarTag(e: Event, tag: string): Promise<void> {

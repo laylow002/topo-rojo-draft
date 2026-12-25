@@ -5,6 +5,19 @@ brawler conviene en cada momento y por qué.
 
 Hecho con Angular. Es gratis de alojar: la web va en Vercel y la recogida de datos en GitHub Actions.
 
+## Cómo se usa
+
+| Acción | Ordenador | Móvil |
+| --- | --- | --- |
+| Elegir | Clic izquierdo, o escribir el nombre y pulsar Intro | Tocar, en la pestaña Picks |
+| Banear | Clic derecho, o Mayús+Intro | Tocar en la pestaña Baneos, o mantener pulsado |
+| Deshacer | Ctrl+Z | Botón Deshacer |
+| Ver counters y compañeros | Dejar el ratón quieto sobre un brawler | – |
+
+Con los seis picks puestos sale el repaso: quién gana cada cruce, qué cambios mejorarían tu equipo y dónde apuntar el
+resultado. El historial y los brawlers marcados como propios se guardan solo en el navegador. «Compartir» copia un enlace
+con el draft entero.
+
 ## Activar los datos reales
 
 Sin clave de la API, la app usa un **modelo base**: roles de cada brawler, terreno del mapa y modo de juego. Son
@@ -58,6 +71,7 @@ la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 
 - `src/app/core/motor.ts`: el cálculo.
 - `src/app/core/rasgos.ts`: el modelo base. Aquí se ajusta un brawler o un mapa.
+- `src/app/ui/gestos.ts`: qué hace cada clic, toque o pulsación larga.
 - `src/app/ui/movimiento.ts`: las animaciones, hechas con la API del navegador y sin librerías.
 - `scripts/recolector.mjs`: la recogida de partidas de la API oficial, de donde salen los baneos.
 - `scripts/abierto.mjs`: resume el conjunto abierto con DuckDB. Si Hugging Face falla, se usa la última copia.
