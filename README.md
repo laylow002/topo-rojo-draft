@@ -12,7 +12,9 @@ Hecho con Angular. Es gratis de alojar: la web va en Vercel y la recogida de dat
 | Elegir | Clic izquierdo, o escribir el nombre y pulsar Intro | Tocar, en la pestaña Picks |
 | Banear | Clic derecho, o Mayús+Intro | Tocar en la pestaña Baneos, o mantener pulsado |
 | Deshacer | Ctrl+Z | Botón Deshacer |
-| Ver counters y compañeros | Dejar el ratón quieto sobre un brawler | – |
+| Ver counters y compañeros | Dejar el ratón quieto sobre un brawler | Botón Counters |
+
+Mientras elige un equipo se ve también lo que querrá el otro, para quitárselo o banearlo antes.
 
 Con los seis picks puestos sale el repaso: quién gana cada cruce, qué cambios mejorarían tu equipo y dónde apuntar el
 resultado. El historial y los brawlers marcados como propios se guardan solo en el navegador. «Compartir» copia un enlace

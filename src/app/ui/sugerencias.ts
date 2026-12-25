@@ -147,6 +147,12 @@ export class Sugerencias {
     return nota >= 60 ? 'alta' : nota <= 42 ? 'baja' : 'media';
   }
 
+  /** En pantallas táctiles: la ficha se abre con un botón y se cierra al tocar en cualquier sitio. */
+  protected verFicha(e: Event, id: number): void {
+    this.mirada.set({ id, caja: (e.currentTarget as HTMLElement).getBoundingClientRect() });
+    setTimeout(() => addEventListener('pointerdown', () => this.mirada.set(null), { once: true }));
+  }
+
   protected primero(e: Event): void {
     e.preventDefault();
     const pieza = this.host.querySelector<HTMLElement>('.objetivo');

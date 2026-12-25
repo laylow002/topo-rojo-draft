@@ -1,7 +1,7 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Datos } from './datos';
 import { codificar, descodificar } from './enlace';
-import { Lado, Mapa, Recomendacion } from './tipos';
+import { Brawler, Lado, Mapa, Recomendacion } from './tipos';
 
 export const MAX_BANS = 6;
 const CLAVE = 'topo-rojo-draft';
@@ -123,13 +123,17 @@ export class Draft {
     const libres = this.datos.brawlers().filter((b) => !fuera.has(b.id));
     if (this.fase() === 'bans') return motor.banear(mapa, libres);
 
-    const lado = this.activo()?.lado ?? 'azul';
-    const e = this.estado();
-    const lista = motor.recomendar(mapa, llenos(e[lado]), llenos(e[otro(lado)]), libres);
-    const mios = this.perfil()?.ids;
-    if (lado === 'rojo' || !this.soloMios() || !mios) return lista;
-    const permitidos = new Set(mios);
-    return lista.filter((r) => permitidos.has(r.brawler.id));
+    return this.mejores(mapa, this.activo()?.lado ?? 'azul', libres);
+  });
+
+  /** Mientras elige un equipo, lo mejor para el otro: sirve para quitárselo o banearlo antes. */
+  readonly siguientes = computed<{ lado: Lado; lista: Recomendacion[] } | null>(() => {
+    const [mapa, a, e] = [this.mapa(), this.activo(), this.estado()];
+    if (!mapa || !a || !this.datos.listo()) return null;
+    const lado = otro(a.lado);
+    if (!e[lado].includes(null)) return null;
+    const libres = this.datos.brawlers().filter((b) => !this.fuera().has(b.id));
+    return { lado, lista: this.mejores(mapa, lado, libres).slice(0, 5) };
   });
 
   /** El draft en texto: mapa, quién empieza, baneos y picks. */
@@ -261,6 +265,16 @@ export class Draft {
 
   reiniciar(): void {
     if (this.estado() !== VACIO) this.cambiar(() => VACIO);
+  }
+
+  /** Picks de un equipo, del mejor al peor. En el tuyo, solo tus brawlers si así lo has pedido. */
+  private mejores(mapa: Mapa, lado: Lado, libres: Brawler[]): Recomendacion[] {
+    const e = this.estado();
+    const lista = this.datos.motor().recomendar(mapa, llenos(e[lado]), llenos(e[otro(lado)]), libres);
+    const mios = this.perfil()?.ids;
+    if (lado === 'rojo' || !this.soloMios() || !mios) return lista;
+    const permitidos = new Set(mios);
+    return lista.filter((r) => permitidos.has(r.brawler.id));
   }
 
   private cambiar(f: (e: Estado) => Estado): void {

@@ -33,9 +33,26 @@
                 }
               </span>
             </button>
+            <button type="button" class="ver" [attr.aria-label]="'Counters de ' + r.brawler.name" (click)="verFicha($event, r.brawler.id)">Counters</button>
           </li>
         }
       </ol>
+      @if (draft.siguientes(); as s) {
+        <section class="siguiente" data-sin-menu>
+          <h3>{{ s.lado === 'rojo' ? 'Lo que querrá el rival' : 'Lo que querrás tú después' }}</h3>
+          <ul>
+            @for (r of s.lista; track r.brawler.id) {
+              <li>
+                <button type="button" [attr.data-b]="r.brawler.id" [attr.data-rar]="r.brawler.rar">
+                  <img [src]="retrato(r.brawler.id)" alt="" width="72" height="72" (error)="reserva($event)">
+                  <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
+                  <span>{{ r.brawler.name }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
     </div>
 
     <div class="todos">

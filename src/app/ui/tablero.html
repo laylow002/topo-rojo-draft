@@ -3,13 +3,12 @@
     @if (draft.mapa(); as m) {
       <button type="button" class="mapa" (click)="abrir()">
         <small>{{ modo(m.mode) }}</small>
-        <em>Cambiar mapa</em>
         <!-- Con track, al cambiar de mapa se crean de nuevo y se repite su animación de entrada. -->
         @for (x of [m]; track x.id) {
           <strong class="rotulo"><span>{{ x.name }}</span></strong>
-          <!-- Tumbado: la base de tu equipo queda a la izquierda y la del rival a la derecha. -->
           <span class="plano"><img [src]="plano(x.id)" alt="" width="340" height="517" (error)="reserva($event)"></span>
         }
+        <em>Cambiar mapa</em>
       </button>
     }
     @for (l of lados; track l.lado) {
