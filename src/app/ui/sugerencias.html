@@ -1,38 +1,39 @@
-<section class="sugerencias">
-  <header>
-    <h2 aria-live="polite">{{ titulo() }}</h2>
-    @if (draft.fase() === 'bans') {
-      <p>{{ draft.bans().length }} de {{ maxBans }}</p>
-      <button type="button" class="boton principal" (click)="draft.irA('picks')">Pasar a los picks</button>
+<section class="sugerencias" [class.sola]="draft.terminado()">
+  <div class="consejo">
+    <header>
+      <h2 aria-live="polite">{{ titulo() }}</h2>
+      @if (draft.fase() === 'bans') {
+        <button type="button" class="boton principal" (click)="draft.irA('picks')">Pasar a los picks</button>
+      } @else {
+        <button type="button" class="boton" (click)="draft.irA('bans')" [disabled]="draft.bans().length === maxBans">Añadir baneos</button>
+      }
+    </header>
+    @if (draft.terminado()) {
+      <p>Toca un hueco del tablero para cambiar un pick, o vacía el draft para empezar otro.</p>
     } @else {
-      <button type="button" class="boton" (click)="draft.irA('bans')" [disabled]="draft.bans().length === maxBans">Añadir baneos</button>
-    }
-  </header>
-
-  @if (draft.terminado()) {
-    <p class="vacio">Toca un hueco del tablero para cambiar un pick, o vacía el draft para empezar otro.</p>
-  } @else {
-    <ol class="destacados">
-      @for (r of destacados(); track r.brawler.id) {
-        <li>
-          <button type="button" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
-            <img [src]="retrato(r.brawler.id)" alt="" width="64" height="64" (error)="reserva($event)">
-            <span class="quien">
+      <ol class="destacados">
+        @for (r of destacados(); track r.brawler.id) {
+          <li>
+            <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
+              <img [src]="retrato(r.brawler.id)" alt="" width="112" height="112" (error)="reserva($event)">
               <strong>{{ r.brawler.name }}</strong>
               <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
-            </span>
-            <span class="motivos">
-              @for (m of r.motivos; track m.texto) {
-                <span [class]="m.tono">{{ m.texto }}</span>
-              } @empty {
-                <span>Pick equilibrado</span>
-              }
-            </span>
-          </button>
-        </li>
-      }
-    </ol>
+              <span class="motivos">
+                @for (m of r.motivos; track m.texto) {
+                  <span [class]="m.tono">{{ m.texto }}</span>
+                } @empty {
+                  <span>Pick equilibrado</span>
+                }
+              </span>
+            </button>
+          </li>
+        }
+      </ol>
+    }
+  </div>
 
+  @if (!draft.terminado()) {
+    <div class="todos">
     <div class="filtros">
       <form (submit)="primero($event)">
         <input
@@ -45,6 +46,12 @@
           (input)="busqueda.set($any($event.target).value)"
         >
       </form>
+      <div class="segmentos" role="group" aria-label="Ordenar brawlers">
+        <span>Ordenar por</span>
+        @for (o of ordenes; track o[0]) {
+          <button type="button" [attr.aria-pressed]="draft.ordenLista() === o[0]" (click)="draft.ordenLista.set(o[0])">{{ o[1] }}</button>
+        }
+      </div>
       <div class="fichas">
         <button type="button" [attr.aria-pressed]="clase() === null" (click)="clase.set(null)">Todos</button>
         @for (c of clases; track c[0]) {
@@ -70,21 +77,29 @@
       }
     </div>
 
-    <ul class="rejilla">
-      @for (r of lista(); track r.brawler.id) {
-        <li>
-          <button type="button" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
-            <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">
-            <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
-            <span class="nombre">{{ r.brawler.name }}</span>
-          </button>
-        </li>
-      } @empty {
-        <li class="vacio">Ningún brawler libre coincide con el filtro.</li>
+    @for (g of grupos(); track g.nombre) {
+      @if (g.nombre) {
+        <h3 [attr.data-rar]="g.lista[0].brawler.rar">{{ g.nombre }}</h3>
       }
-    </ul>
+      <ul class="rejilla">
+        @for (r of g.lista; track r.brawler.id) {
+          <li>
+            <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
+              <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">
+              <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
+              <span class="nombre">{{ r.brawler.name }}</span>
+            </button>
+          </li>
+        } @empty {
+          <li class="vacio">Ningún brawler libre coincide con el filtro.</li>
+        }
+      </ul>
+    } @empty {
+      <p>Ningún brawler libre coincide con el filtro.</p>
+    }
     @if (draft.fase() === 'picks') {
       <p class="truco">Clic derecho sobre un brawler para banearlo.</p>
     }
+    </div>
   }
 </section>

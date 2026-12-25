@@ -5,6 +5,8 @@ export interface Brawler {
   id: number;
   name: string;
   cls: string;
+  /** Calidad, en el orden del juego: 1 inicial, 2 especial ... 7 ultralegendario. */
+  rar?: number;
 }
 
 export interface Mapa {

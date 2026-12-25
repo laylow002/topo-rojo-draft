@@ -5,6 +5,8 @@ import { Lado, Mapa, Recomendacion } from './tipos';
 export const MAX_BANS = 6;
 const CLAVE = 'topo-rojo-draft';
 
+export type OrdenLista = 'calidad' | 'nombre' | 'nota';
+
 type Equipo = readonly (number | null)[];
 interface Hueco {
   lado: Lado;
@@ -28,6 +30,7 @@ interface Guardado {
   primero?: Lado;
   perfil?: Perfil | null;
   soloMios?: boolean;
+  ordenLista?: OrdenLista;
 }
 export interface Perfil {
   tag: string;
@@ -55,6 +58,7 @@ export class Draft {
   readonly primero = signal<Lado>(this.guardado.primero ?? 'azul');
   readonly perfil = signal<Perfil | null>(this.guardado.perfil ?? null);
   readonly soloMios = signal(this.guardado.soloMios ?? false);
+  readonly ordenLista = signal<OrdenLista>(this.guardado.ordenLista ?? 'calidad');
 
   readonly bans = computed(() => this.estado().bans);
   readonly azul = computed(() => this.estado().azul);
@@ -127,6 +131,7 @@ export class Draft {
         primero: this.primero(),
         perfil: this.perfil(),
         soloMios: this.soloMios(),
+        ordenLista: this.ordenLista(),
       };
       try {
         localStorage.setItem(CLAVE, JSON.stringify(datos));

@@ -3,21 +3,23 @@
 // Variables:
 //   BRAWL_API_TOKEN  clave de https://developer.brawlstars.com (obligatoria)
 //   BRAWL_API_BASE   por defecto el proxy de RoyaleAPI, que tiene IP fija (45.79.218.79)
-//   MAX_JUGADORES    jugadores consultados por ejecución (6000)
+//   MAX_JUGADORES    jugadores consultados por ejecución (12000)
 //   MAX_MINUTOS      tiempo máximo de recogida (15)
 //   MIN_RANK         rango mínimo de los seis jugadores (16 = Leyenda I, 19 = Maestro I)
+//   TOPE_JUGADOR     partidas que cuenta cada jugador con el mismo brawler en una recogida (4)
 //   DIR_DATOS        carpeta con estado.json y stats.json (datos)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
-import { acumular, envejecer, estadoVacio, normalizar, publicar } from './agregador.mjs';
+import { acumular, envejecer, estadoVacio, normalizar, pesar, publicar } from './agregador.mjs';
 import { limpiarClave } from './clave.mjs';
 
 const TOKEN = limpiarClave(process.env.BRAWL_API_TOKEN);
 const BASE = process.env.BRAWL_API_BASE || 'https://bsproxy.royaleapi.dev/v1';
-const MAX_JUGADORES = Number(process.env.MAX_JUGADORES || 6000);
+const MAX_JUGADORES = Number(process.env.MAX_JUGADORES || 12000);
 const MAX_MS = Number(process.env.MAX_MINUTOS || 15) * 60_000;
 const MIN_RANK = Number(process.env.MIN_RANK || 19);
+const TOPE_JUGADOR = Number(process.env.TOPE_JUGADOR || 4);
 const DIR = process.env.DIR_DATOS || 'datos';
 const HILOS = 8;
 const REGIONES = ['global', 'ES', 'MX', 'AR', 'BR', 'US', 'FR', 'DE', 'IT', 'PL', 'TR', 'JP', 'KR', 'SG'];
@@ -57,10 +59,11 @@ let estado = await readFile(join(DIR, 'estado.json'), 'utf8').then(JSON.parse, (
   if (err.code === 'ENOENT') return estadoVacio();
   throw err;
 });
-if (estado.minRank !== MIN_RANK) {
-  // Lo guardado está sumado sin separar por rango: si cambia el mínimo hay que empezar de cero.
-  if (estado.games) console.log(`Cambia el rango mínimo a ${MIN_RANK}: descarto ${Math.round(estado.games)} partidas anteriores`);
-  estado = { ...estadoVacio(), minRank: MIN_RANK };
+const criterio = `rango ${MIN_RANK}, tope ${TOPE_JUGADOR}`;
+if (estado.criterio !== criterio) {
+  // Lo guardado ya está sumado: si cambia qué partidas cuentan, o cuánto, hay que empezar de cero.
+  if (estado.games) console.log(`Cambia el criterio a «${criterio}»: descarto ${Math.round(estado.games)} partidas anteriores`);
+  estado = { ...estadoVacio(), criterio };
 }
 envejecer(estado, new Date(inicio));
 
@@ -75,7 +78,7 @@ for (const region of REGIONES) {
 const vistos = new Set();
 const prioritarios = []; // vistos en partidas de rango alto: dan muchas más partidas útiles
 let consultados = 0;
-let nuevas = 0;
+const partidas = new Map();
 let fallos = 0;
 const rangos = {};
 
@@ -104,10 +107,7 @@ async function hilo() {
       for (const item of log?.items ?? []) {
         const p = normalizar(item, tag, MIN_RANK, new Date(inicio));
         if (!p) continue;
-        if (acumular(estado, p)) {
-          nuevas++;
-          for (const r of p.rangos) rangos[r] = (rangos[r] ?? 0) + 1;
-        }
+        if (estado.seen[p.hash] === undefined) partidas.set(p.hash, p);
         for (const t of p.tags) if (!vistos.has(t)) prioritarios.push(t);
       }
     } catch (err) {
@@ -124,9 +124,27 @@ if (consultados && fallos / consultados > 0.5) {
   process.exit(1);
 }
 
+const veces = pesar([...partidas.values()], TOPE_JUGADOR);
+for (const p of partidas.values()) {
+  acumular(estado, p);
+  for (const r of p.rangos) rangos[r] = (rangos[r] ?? 0) + 1;
+}
+
 estado.updatedAt = new Date(inicio).toISOString();
 estado.since ??= estado.updatedAt;
 await writeFile(join(DIR, 'estado.json'), JSON.stringify(estado));
 await writeFile(join(DIR, 'stats.json'), JSON.stringify(publicar(estado, MIN_RANK)));
-console.log(`${consultados} jugadores, ${nuevas} partidas nuevas, ${estado.games} en total, ${fallos} fallos`);
+console.log(`${consultados} jugadores, ${partidas.size} partidas nuevas, ${estado.games} en total, ${fallos} fallos`);
 console.log('Jugadores por rango en las partidas nuevas:', JSON.stringify(rangos));
+
+const porBrawler = {};
+for (const [k, n] of veces) {
+  const b = (porBrawler[estado.brawlers[k.split(':')[1]]] ??= { partidas: 0, jugadores: 0 });
+  b.partidas += n;
+  b.jugadores++;
+}
+const concentrados = Object.entries(porBrawler)
+  .sort(([, a], [, b]) => b.partidas / b.jugadores - a.partidas / a.jugadores)
+  .slice(0, 12)
+  .map(([n, b]) => `${n} ${b.partidas}/${b.jugadores}`);
+console.log('Brawlers en manos de menos jugadores (partidas/jugadores):', concentrados.join(', '));

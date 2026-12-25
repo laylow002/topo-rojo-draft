@@ -59,7 +59,7 @@ export class Datos {
       const conocido = catalogo.find((c) => c.mode === m.mode && clave(c.name) === clave(m.name));
       vistos.set(k, {
         id: conocido?.id ?? m.id,
-        name: conocido?.name ?? m.name,
+        name: m.name,
         mode: m.mode,
         games: m.games + (previo?.games ?? 0),
       });

@@ -67,16 +67,35 @@ export function normalizar(item, tag, minRank, ahora) {
     mapa: { id: item.event.id, name: item.event.map, mode: item.event.mode ?? b.mode },
     gana: b.teams[ganador].map((p) => p.brawler.id),
     pierde: b.teams[1 - ganador].map((p) => p.brawler.id),
+    tagsGana: b.teams[ganador].map((p) => p.tag),
+    tagsPierde: b.teams[1 - ganador].map((p) => p.tag),
     nombres: jugadores.map((p) => [p.brawler.id, p.brawler.name]),
   };
 }
 
 const claveMapa = (m) => `${m.mode}:${m.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
-function sumar(tabla, clave, victoria) {
+function sumar(tabla, clave, victoria, peso) {
   const par = (tabla[clave] ??= [0, 0]);
-  par[0] += 1;
-  par[1] += victoria;
+  par[0] += peso;
+  par[1] += victoria * peso;
+}
+
+/**
+ * Reparte el peso para que un jugador no cuente más de `tope` partidas con el mismo brawler.
+ * Sin esto, cuatro especialistas muy buenos hacen que su brawler parezca el mejor del juego.
+ */
+export function pesar(partidas, tope) {
+  const veces = new Map();
+  const claves = (ids, tags) => ids.map((id, i) => `${tags[i]}:${id}`);
+  for (const p of partidas)
+    for (const k of [...claves(p.gana, p.tagsGana), ...claves(p.pierde, p.tagsPierde)]) veces.set(k, (veces.get(k) ?? 0) + 1);
+  const peso = (k) => Math.min(1, tope / veces.get(k));
+  for (const p of partidas) {
+    p.pesosGana = claves(p.gana, p.tagsGana).map(peso);
+    p.pesosPierde = claves(p.pierde, p.tagsPierde).map(peso);
+  }
+  return veces;
 }
 
 /** Suma la partida al estado. Devuelve false si ya se había contado. */
@@ -88,18 +107,23 @@ export function acumular(estado, p) {
 
   const mapa = (estado.maps[claveMapa(p.mapa)] ??= { ...p.mapa, games: 0, b: {} });
   mapa.games += 1;
-  for (const [equipo, victoria] of [[p.gana, 1], [p.pierde, 0]]) {
-    for (const id of equipo) sumar(mapa.b, id, victoria);
+  const uno = [1, 1, 1];
+  const { pesosGana = uno, pesosPierde = uno } = p;
+  for (const [equipo, victoria, pesos] of [[p.gana, 1, pesosGana], [p.pierde, 0, pesosPierde]]) {
+    equipo.forEach((id, i) => sumar(mapa.b, id, victoria, pesos[i]));
     for (let i = 0; i < 3; i++)
       for (let j = i + 1; j < 3; j++) {
         const [a, c] = [equipo[i], equipo[j]].sort((x, y) => x - y);
-        if (a !== c) sumar(estado.syn, `${a}-${c}`, victoria);
+        if (a !== c) sumar(estado.syn, `${a}-${c}`, victoria, Math.min(pesos[i], pesos[j]));
       }
   }
   // Clave "a-b" con a < b; las victorias son las de a.
-  for (const g of p.gana)
-    for (const d of p.pierde)
-      if (g !== d) sumar(estado.vs, g < d ? `${g}-${d}` : `${d}-${g}`, g < d ? 1 : 0);
+  p.gana.forEach((g, i) =>
+    p.pierde.forEach((d, j) => {
+      const peso = Math.min(pesosGana[i], pesosPierde[j]);
+      if (g !== d) sumar(estado.vs, g < d ? `${g}-${d}` : `${d}-${g}`, g < d ? 1 : 0, peso);
+    }),
+  );
   return true;
 }
 

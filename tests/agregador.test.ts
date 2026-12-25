@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error módulo JS sin tipos
-import { acumular, envejecer, estadoVacio, leerFecha, normalizar, publicar } from '../scripts/agregador.mjs';
+import { acumular, envejecer, estadoVacio, leerFecha, normalizar, pesar, publicar } from '../scripts/agregador.mjs';
 
 const AHORA = new Date('2026-12-25T12:00:00Z');
 
@@ -52,6 +52,25 @@ describe('recolector', () => {
     expect(normalizar(p, '#A', 19, AHORA)).toBeNull();
     p.battle.teams[1][2].brawler.trophies = 19;
     expect(normalizar(p, '#A', 19, AHORA)?.rangos).toEqual([22, 19, 19, 19, 19, 19]);
+  });
+
+  it('un especialista no cuenta más partidas que el tope', () => {
+    const e = estadoVacio();
+    const horas = Array.from({ length: 20 }, (_, i) => `20261225T10${String(i).padStart(2, '0')}00.000Z`);
+    const lista = horas.map((h) => normalizar(partida({}, h), '#A', 19, AHORA));
+    // Los demás huecos los ocupan jugadores distintos en cada partida.
+    lista.forEach((p, i) => {
+      p.tagsGana = ['#A', `#B${i}`, `#C${i}`];
+      p.tagsPierde = [`#D${i}`, `#E${i}`, `#F${i}`];
+    });
+    pesar(lista, 4);
+    for (const p of lista) acumular(e, p);
+    const mapa = e.maps['bounty:hideout'];
+    expect(mapa.games).toBe(20);
+    expect(mapa.b[1][0]).toBeCloseTo(4);
+    expect(mapa.b[2]).toEqual([20, 20]);
+    expect(e.vs['1-4'][0]).toBeCloseTo(4);
+    expect(e.vs['2-4'][0]).toBe(20);
   });
 
   it('resta peso a lo antiguo y no publica huellas', () => {

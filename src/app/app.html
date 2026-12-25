@@ -1,5 +1,5 @@
 <header class="cabecera">
-  <h1><img src="logo.png" alt="" width="104" height="104"><span>Topo Rojo <b>Draft</b></span></h1>
+  <h1><img src="logo.png" alt="" width="72" height="72">Topo Rojo <b>Draft</b></h1>
   @if (datos.listo()) {
     @if (fuente(); as f) {
       <p class="fuente">{{ f }}</p>
@@ -16,7 +16,7 @@
 </header>
 
 @if (datos.listo()) {
-  <main class="mesa">
+  <main>
     <app-tablero />
     <app-sugerencias />
   </main>

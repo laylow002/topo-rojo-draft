@@ -1,7 +1,8 @@
 import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Datos, imagenDeReserva, retrato } from '../core/datos';
-import { Draft, MAX_BANS } from '../core/draft';
+import { Draft, MAX_BANS, OrdenLista } from '../core/draft';
 import { clave } from '../core/rasgos';
+import { Recomendacion } from '../core/tipos';
 
 const CLASES: [string, string][] = [
   ['Tank', 'Tanques'],
@@ -11,6 +12,19 @@ const CLASES: [string, string][] = [
   ['Artillery', 'Artillería'],
   ['Controller', 'Control'],
   ['Support', 'Apoyo'],
+];
+const CALIDADES: { nombre: string; rar: number[] }[] = [
+  { nombre: 'Inicial y especial', rar: [1, 2] },
+  { nombre: 'Superespecial', rar: [3] },
+  { nombre: 'Épico', rar: [4] },
+  { nombre: 'Mítico', rar: [5] },
+  { nombre: 'Legendario', rar: [6] },
+  { nombre: 'Ultralegendario', rar: [7] },
+];
+const ORDENES: [OrdenLista, string][] = [
+  ['calidad', 'Calidad'],
+  ['nombre', 'Nombre'],
+  ['nota', 'Nota'],
 ];
 const ERRORES: Record<string, string> = {
   'tag-invalido': 'Ese tag no es válido. Lo ves en tu perfil del juego y empieza por #.',
@@ -27,6 +41,7 @@ export class Sugerencias {
   protected readonly retrato = retrato;
   protected readonly reserva = imagenDeReserva;
   protected readonly clases = CLASES;
+  protected readonly ordenes = ORDENES;
   protected readonly maxBans = MAX_BANS;
 
   private readonly campo = viewChild<ElementRef<HTMLInputElement>>('campo');
@@ -41,14 +56,29 @@ export class Sugerencias {
   protected readonly lista = computed(() => {
     const q = clave(this.busqueda());
     const c = this.clase();
-    return this.draft.sugerencias().filter((r) => (!q || clave(r.brawler.name).includes(q)) && (!c || r.brawler.cls === c));
+    const lista = this.draft
+      .sugerencias()
+      .filter((r) => (!q || clave(r.brawler.name).includes(q)) && (!c || r.brawler.cls === c));
+    if (!q && this.draft.ordenLista() === 'nota') return lista;
+    // Al buscar van primero los que empiezan por lo escrito: Intro elige el primero.
+    const empieza = (r: Recomendacion) => (q && clave(r.brawler.name).startsWith(q) ? 0 : 1);
+    return lista.sort((a, b) => empieza(a) - empieza(b) || a.brawler.name.localeCompare(b.brawler.name));
+  });
+  protected readonly grupos = computed<{ nombre: string; lista: Recomendacion[] }[]>(() => {
+    const lista = this.lista();
+    if (this.busqueda() || this.draft.ordenLista() !== 'calidad') return [{ nombre: '', lista }];
+    const sinCalidad = lista.filter((r) => !r.brawler.rar);
+    return [
+      ...CALIDADES.map((c) => ({ nombre: c.nombre, lista: lista.filter((r) => c.rar.includes(r.brawler.rar ?? 0)) })),
+      { nombre: 'Nuevos', lista: sinCalidad },
+    ].filter((g) => g.lista.length);
   });
 
   protected readonly titulo = computed(() => {
     if (this.draft.fase() === 'bans') return 'Qué banear';
     const a = this.draft.activo();
     if (!a) return 'Draft completo';
-    return a.lado === 'azul' ? 'Mejores picks para ti' : 'Lo que más le conviene al rival';
+    return a.lado === 'azul' ? 'Tus mejores picks' : 'Mejores para el rival';
   });
 
   constructor() {

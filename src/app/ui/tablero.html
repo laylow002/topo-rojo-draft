@@ -1,77 +1,85 @@
 <section class="tablero" aria-label="Draft">
-  @if (draft.mapa(); as m) {
-    <button type="button" class="mapa" (click)="abrir()">
-      <span><small>{{ modo(m.mode) }}</small>{{ m.name }}</span>
-      <em>Cambiar mapa</em>
-    </button>
-
-    <div class="campo">
-      @for (l of lados; track l.lado) {
-        <div class="equipo" [class]="l.lado">
-          <h2>{{ l.nombre }}</h2>
-          @for (id of equipo(l.lado); track $index) {
-            <button
-              type="button"
-              class="hueco"
-              [class.activo]="esActivo(l.lado, $index)"
-              [attr.aria-label]="
-                id === null ? l.nombre + ': hueco ' + turno(l.lado, $index) : 'Quitar ' + nombre(id) + ' de ' + l.nombre
-              "
-              (click)="draft.tocarHueco(l.lado, $index)"
-            >
-              <span class="madriguera">
-                @if (id === null) {
-                  <b>{{ turno(l.lado, $index) }}</b>
-                } @else {
-                  <img [src]="retrato(id)" alt="" width="80" height="80" (error)="reserva($event)">
-                }
-              </span>
-              <span class="nombre">{{ id === null ? (esActivo(l.lado, $index) ? 'Elige' : '') : nombre(id) }}</span>
-            </button>
-          }
-        </div>
-      }
-      <img class="plano" [src]="plano(m.id)" [alt]="'Plano de ' + m.name" width="230" height="350" (error)="reserva($event)">
-    </div>
-  }
-
-  <div class="balanza" [class.vacia]="porcentaje() === null">
-    @if (porcentaje(); as p) {
-      <p><b>{{ p }} %</b><span>Ventaja estimada</span><b>{{ 100 - p }} %</b></p>
-      <div class="barra"><i [style.width.%]="p"></i></div>
-    } @else {
-      <p><span>La ventaja sale cuando los picks están igualados</span></p>
-      <div class="barra"></div>
+  <div class="escenario">
+    @if (draft.mapa(); as m) {
+      <button type="button" class="mapa" (click)="abrir()">
+        <span class="rotulo"><small>{{ modo(m.mode) }}</small>{{ m.name }}</span>
+        <em>Cambiar mapa</em>
+        <!-- Tumbado: la base de tu equipo queda a la izquierda y la del rival a la derecha. -->
+        <span class="plano"><img [src]="plano(m.id)" alt="" width="340" height="517" (error)="reserva($event)"></span>
+      </button>
     }
-  </div>
-
-  <div class="bans">
-    <h2>Baneos</h2>
-    <ul>
-      @for (id of huecosBan(); track $index) {
-        <li>
-          @if (id !== null) {
-            <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)">
-              <img [src]="retrato(id)" alt="" width="44" height="44" (error)="reserva($event)">
-            </button>
-          }
-        </li>
-      }
-    </ul>
-  </div>
-
-  <div class="mandos">
-    <fieldset>
-      <legend>Empieza</legend>
-      @for (l of lados; track l.lado) {
-        <label [class]="l.lado">
-          <input type="radio" name="primero" [checked]="draft.primero() === l.lado" (change)="draft.primero.set(l.lado)">
+    @for (l of lados; track l.lado) {
+      <div class="equipo" [class]="l.lado">
+        <h2>
           {{ l.nombre }}
-        </label>
-      }
-    </fieldset>
-    <button type="button" class="boton" [disabled]="!draft.puedeDeshacer()" (click)="draft.deshacer()">Deshacer</button>
-    <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
+          @if (porcentaje(); as p) {
+            <span>{{ l.lado === 'azul' ? p : 100 - p }} %</span>
+          }
+        </h2>
+        @for (id of equipo(l.lado); track $index) {
+          <button
+            type="button"
+            class="hueco"
+            [class.activo]="esActivo(l.lado, $index)"
+            [class.lleno]="id !== null"
+            [attr.aria-label]="
+              id === null ? l.nombre + ': hueco ' + turno(l.lado, $index) : 'Quitar ' + nombre(id) + ' de ' + l.nombre
+            "
+            (click)="draft.tocarHueco(l.lado, $index)"
+          >
+            <span class="cromo">
+              @if (id === null) {
+                <b>{{ turno(l.lado, $index) }}</b>
+              } @else {
+                <img [src]="retrato(id)" alt="" width="160" height="160" (error)="reserva($event)">
+              }
+            </span>
+            <span class="nombre">{{ id === null ? (esActivo(l.lado, $index) ? 'Elige' : '') : nombre(id) }}</span>
+          </button>
+        }
+      </div>
+    }
+    <div
+      class="balanza"
+      [class.vacia]="porcentaje() === null"
+      role="img"
+      [attr.aria-label]="porcentaje() === null ? 'Ventaja sin calcular' : 'Ventaja estimada de tu equipo: ' + porcentaje() + ' %'"
+    >
+      <i [style.width.%]="porcentaje() ?? 50"></i>
+    </div>
+  </div>
+
+  <div class="tira">
+    <div class="bans">
+      <h2>Baneos</h2>
+      <ul>
+        @for (id of huecosBan(); track $index) {
+          <li>
+            @if (id !== null) {
+              <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)">
+                <img [src]="retrato(id)" alt="" width="44" height="44" (error)="reserva($event)">
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+    <p class="estado">
+      {{ porcentaje() === null ? 'La ventaja sale cuando los picks están igualados' : 'Ventaja estimada con los picks actuales' }}
+    </p>
+    <div class="mandos">
+      <fieldset class="segmentos">
+        <legend>Empieza</legend>
+        @for (l of lados; track l.lado) {
+          <label [class]="l.lado">
+            <input type="radio" name="primero" [checked]="draft.primero() === l.lado" (change)="draft.primero.set(l.lado)">
+            {{ l.nombre }}
+          </label>
+        }
+      </fieldset>
+      <button type="button" class="boton" [disabled]="!draft.puedeDeshacer()" (click)="draft.deshacer()">Deshacer</button>
+      <button type="button" class="boton" (click)="draft.reiniciar()">Vaciar</button>
+    </div>
   </div>
 </section>
 

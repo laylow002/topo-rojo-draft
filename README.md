@@ -36,7 +36,8 @@ resta el riesgo de que el rival, si aún le quedan picks, saque un counter. 50 e
 
 Con pocas partidas manda el modelo base y con muchas mandan los datos. Las partidas pierden la mitad de su peso cada 7
 días, para seguir los cambios de meta. Solo cuentan partidas de Ranked en las que los seis jugadores son Maestro I o más
-(`MIN_RANK`); si se cambia ese mínimo, la recogida empieza de cero.
+(`MIN_RANK`), y en cada recogida un jugador cuenta como mucho 4 partidas con el mismo brawler (`TOPE_JUGADOR`): así unos
+pocos especialistas no inflan a su favorito. Si se cambia alguno de los dos, la recogida empieza de cero.
 
 Un brawler que casi nadie elige en un mapa no se recomienda ahí, aunque gane mucho en otros modos. La API no dice qué se
 banea, así que uno que se banee casi siempre también parecerá poco usado.

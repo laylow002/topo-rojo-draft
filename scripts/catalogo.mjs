@@ -20,9 +20,9 @@ const MODE_NAME = {
 
 // Brawlers que ya tienen retrato en la CDN pero que BrawlAPI todavía no lista.
 const EXTRA = [
-  { id: 16000111, name: 'Thunder Frogs', cls: 'Artillery' },
-  { id: 16000112, name: 'Rey', cls: 'Marksman' },
-  { id: 16000113, name: 'Ruby', cls: 'Damage Dealer' },
+  { id: 16000111, name: 'Thunder Frogs', cls: 'Artillery', rar: 6 },
+  { id: 16000112, name: 'Rey', cls: 'Marksman', rar: 5 },
+  { id: 16000113, name: 'Ruby', cls: 'Damage Dealer', rar: 5 },
 ];
 
 async function get(path) {
@@ -35,7 +35,7 @@ const [brawlers, maps] = await Promise.all([get('brawlers'), get('maps')]);
 
 const list = brawlers
   .filter((b) => b.released)
-  .map((b) => ({ id: b.id, name: b.name, cls: b.class.name }));
+  .map((b) => ({ id: b.id, name: b.name, cls: b.class.name, rar: b.rarity.id }));
 for (const extra of EXTRA) if (!list.some((b) => b.id === extra.id)) list.push(extra);
 list.sort((a, b) => a.name.localeCompare(b.name));
 
