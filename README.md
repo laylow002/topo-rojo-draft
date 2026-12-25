@@ -46,7 +46,7 @@ días, para seguir los cambios de meta. Solo cuentan partidas de Ranked en las q
 pocos especialistas no inflan a su favorito. Al bajar el rango se conserva lo recogido; con cualquier otro
 cambio de los dos, la recogida empieza de cero.
 
-Un brawler que casi nadie elige ni banea en un mapa no se recomienda ahí, aunque gane mucho en otros modos. Los baneos
+Un brawler que casi nadie elige ni banea en un mapa no se recomienda ahí, aunque gane mucho en otros modos o haga counter a un rival. Los baneos
 recomendados combinan su fuerza en el mapa con cuántas veces lo banean de verdad (`bannedBrawler` en la API oficial, un
 baneo por jugador y contado una vez por enfrentamiento).
 
@@ -58,6 +58,7 @@ la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 
 - `src/app/core/motor.ts`: el cálculo.
 - `src/app/core/rasgos.ts`: el modelo base. Aquí se ajusta un brawler o un mapa.
+- `src/app/ui/movimiento.ts`: las animaciones, hechas con la API del navegador y sin librerías.
 - `scripts/recolector.mjs`: la recogida de partidas de la API oficial, de donde salen los baneos.
 - `scripts/abierto.mjs`: resume el conjunto abierto con DuckDB. Si Hugging Face falla, se usa la última copia.
 - Los dos guardan recuentos, sin tags ni nombres de jugadores.

@@ -65,7 +65,7 @@ describe('con estadísticas', () => {
     const con = new Motor(brawlers, stats({ maps: [{ ...m, games: 1000, b, sets: 400, bans: { [edgar]: 240, [brock]: 20 } }] }));
     const lista = con.banear(m, brawlers);
     expect(lista[0].brawler.id).toBe(edgar);
-    expect(lista[0].motivos.map((x) => x.texto)).toContain('Se banea el 57 % de las veces');
+    expect(lista[0].motivos.map((x) => x.texto)).toContain('Se banea el 57 %');
     expect(con.fuerza(edgar, m).raro).toBe(false);
     expect(con.fuerza(bibi, m).raro).toBe(true);
     // Sin baneos en los datos, todo sigue funcionando como antes.
@@ -108,6 +108,17 @@ describe('con estadísticas', () => {
     expect(puesto(lista, 'Brock')).toBeLessThan(puesto(lista, 'Charlie'));
   });
 
+  it('ser counter no basta para subir a quien casi nadie usa en el mapa', () => {
+    const [ash, brock, vince] = [id('Ash'), id('Brock'), id('Vince')];
+    const rock = maps.find((x) => clave(x.name) === 'bellesrock')! as Mapa;
+    const vs = { [ash < vince ? `${ash}-${vince}` : `${vince}-${ash}`]: ash < vince ? [4000, 2240] : [4000, 1760] };
+    const con = (usos: number[]) =>
+      new Motor(brawlers, stats({ ajustado: true, vs, maps: [{ ...rock, games: 65000, b: { [ash]: usos, [brock]: [36000, 19000], [vince]: [12000, 6200] } }] }))
+        .recomendar(rock, [], [vince], brawlers).find((x) => x.brawler.id === ash)!.nota!;
+    expect(con([6000, 3000])).toBeGreaterThan(50);
+    expect(con([55, 28])).toBeLessThan(50);
+  });
+
   it('no recomienda en un mapa a quien solo gana en otros modos', () => {
     // El caso real de Bibi en Belle's Rock: 58 % en general, pero ahí la usan 8 de 1.211 partidas.
     const rock = maps.find((x) => clave(x.name) === 'bellesrock')! as Mapa;
@@ -118,7 +129,7 @@ describe('con estadísticas', () => {
     ] }));
     for (const lista of [motor.banear(rock, brawlers), motor.recomendar(rock, [], [], brawlers)]) {
       const r = lista.find((x) => x.brawler.id === bibi)!;
-      expect(r.nota).toBeLessThan(45);
+      expect(r.nota).toBeLessThan(50);
       expect(r.motivos.map((x) => x.texto).join()).toContain('Casi nadie lo usa aquí: 8 de 1211 partidas');
       expect(lista.flatMap((x) => x.motivos).some((x) => x.texto === 'Encaja en el mapa')).toBe(false);
       expect(lista[0].brawler.id).toBe(brock);

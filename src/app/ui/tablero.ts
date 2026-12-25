@@ -2,9 +2,11 @@ import { Component, computed, ElementRef, inject, signal, viewChild } from '@ang
 import { Datos, imagenDeReserva, MODOS, plano, retrato } from '../core/datos';
 import { Draft, MAX_BANS } from '../core/draft';
 import { Lado, Mapa } from '../core/tipos';
+import { Cuenta, Deslizante } from './movimiento';
 
 @Component({
   selector: 'app-tablero',
+  imports: [Cuenta, Deslizante],
   templateUrl: './tablero.html',
 })
 export class Tablero {

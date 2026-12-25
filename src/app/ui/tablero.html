@@ -2,10 +2,14 @@
   <div class="escenario">
     @if (draft.mapa(); as m) {
       <button type="button" class="mapa" (click)="abrir()">
-        <span class="rotulo"><small>{{ modo(m.mode) }}</small>{{ m.name }}</span>
+        <small>{{ modo(m.mode) }}</small>
         <em>Cambiar mapa</em>
-        <!-- Tumbado: la base de tu equipo queda a la izquierda y la del rival a la derecha. -->
-        <span class="plano"><img [src]="plano(m.id)" alt="" width="340" height="517" (error)="reserva($event)"></span>
+        <!-- Con track, al cambiar de mapa se crean de nuevo y se repite su animación de entrada. -->
+        @for (x of [m]; track x.id) {
+          <strong class="rotulo"><span>{{ x.name }}</span></strong>
+          <!-- Tumbado: la base de tu equipo queda a la izquierda y la del rival a la derecha. -->
+          <span class="plano"><img [src]="plano(x.id)" alt="" width="340" height="517" (error)="reserva($event)"></span>
+        }
       </button>
     }
     @for (l of lados; track l.lado) {
@@ -13,7 +17,7 @@
         <h2>
           {{ l.nombre }}
           @if (porcentaje(); as p) {
-            <span>{{ l.lado === 'azul' ? p : 100 - p }} %</span>
+            <span [cuenta]="l.lado === 'azul' ? p : 100 - p"></span>
           }
         </h2>
         @for (id of equipo(l.lado); track $index) {
@@ -31,7 +35,7 @@
               @if (id === null) {
                 <b>{{ turno(l.lado, $index) }}</b>
               } @else {
-                <img [src]="retrato(id)" alt="" width="160" height="160" (error)="reserva($event)">
+                <img [src]="retrato(id)" [attr.data-id]="id" alt="" width="160" height="160" (error)="reserva($event)">
               }
             </span>
             <span class="nombre">{{ id === null ? (esActivo(l.lado, $index) ? 'Elige' : '') : nombre(id) }}</span>
@@ -45,7 +49,7 @@
       role="img"
       [attr.aria-label]="porcentaje() === null ? 'Ventaja sin calcular' : 'Ventaja estimada de tu equipo: ' + porcentaje() + ' %'"
     >
-      <i [style.width.%]="porcentaje() ?? 50"></i>
+      <i [style.transform]="'translateX(' + ((porcentaje() ?? 50) - 100) + '%)'"></i>
     </div>
   </div>
 
@@ -57,7 +61,7 @@
           <li>
             @if (id !== null) {
               <button type="button" [attr.aria-label]="'Quitar baneo de ' + nombre(id)" [title]="nombre(id)" (click)="draft.quitarBan(id)">
-                <img [src]="retrato(id)" alt="" width="44" height="44" (error)="reserva($event)">
+                <img [src]="retrato(id)" [attr.data-id]="id" alt="" width="44" height="44" (error)="reserva($event)">
               </button>
             }
           </li>
@@ -68,7 +72,7 @@
       {{ porcentaje() === null ? 'La ventaja sale cuando los picks están igualados' : 'Ventaja estimada con los picks actuales' }}
     </p>
     <div class="mandos">
-      <fieldset class="segmentos">
+      <fieldset class="segmentos" [deslizante]="draft.primero()">
         <legend>Empieza</legend>
         @for (l of lados; track l.lado) {
           <label [class]="l.lado">
@@ -89,7 +93,7 @@
       <h2 id="titulo-mapas">Elige mapa</h2>
       <form method="dialog"><button class="boton">Cerrar</button></form>
     </header>
-    <div class="fichas">
+    <div class="fichas" [deslizante]="modoVisible().modo">
       @for (g of modos(); track g.modo) {
         <button type="button" [attr.aria-pressed]="modoVisible().modo === g.modo" (click)="verModo(g.modo)">{{ g.nombre }}</button>
       }

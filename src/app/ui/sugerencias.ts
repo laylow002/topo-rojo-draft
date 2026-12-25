@@ -1,8 +1,9 @@
-import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Datos, imagenDeReserva, retrato } from '../core/datos';
 import { Draft, MAX_BANS, OrdenLista } from '../core/draft';
 import { clave } from '../core/rasgos';
 import { Recomendacion } from '../core/tipos';
+import { despegar, Deslizante, Reordena } from './movimiento';
 
 const CLASES: [string, string][] = [
   ['Tank', 'Tanques'],
@@ -33,6 +34,7 @@ const ERRORES: Record<string, string> = {
 
 @Component({
   selector: 'app-sugerencias',
+  imports: [Deslizante, Reordena],
   templateUrl: './sugerencias.html',
 })
 export class Sugerencias {
@@ -44,6 +46,8 @@ export class Sugerencias {
   protected readonly ordenes = ORDENES;
   protected readonly maxBans = MAX_BANS;
 
+  private readonly injector = inject(Injector);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly campo = viewChild<ElementRef<HTMLInputElement>>('campo');
   protected readonly busqueda = signal('');
   protected readonly clase = signal<string | null>(null);
@@ -78,7 +82,7 @@ export class Sugerencias {
     if (this.draft.fase() === 'bans') return 'Qué banear';
     const a = this.draft.activo();
     if (!a) return 'Draft completo';
-    return a.lado === 'azul' ? 'Tus mejores picks' : 'Mejores para el rival';
+    return a.lado === 'azul' ? 'Tus mejores picks' : 'Mejores del rival';
   });
 
   constructor() {
@@ -99,8 +103,8 @@ export class Sugerencias {
     if (r && this.busqueda()) this.usar(r.brawler.id);
   }
 
-  protected usar(id: number): void {
-    this.draft.usar(id);
+  protected usar(id: number, e?: Event): void {
+    this.mover(id, e, () => this.draft.usar(id));
     this.busqueda.set('');
     // Si se escribe y se pulsa Intro en el mismo ciclo, el enlace de Angular no ve ningún cambio.
     const campo = this.campo();
@@ -109,7 +113,15 @@ export class Sugerencias {
 
   protected banear(e: Event, id: number): void {
     e.preventDefault();
-    this.draft.banear(id);
+    this.mover(id, e, () => this.draft.banear(id));
+  }
+
+  /** Aplica el cambio y lleva el retrato pulsado hasta su hueco. */
+  private mover(id: number, e: Event | undefined, cambio: () => void): void {
+    const pulsado = (e?.currentTarget as HTMLElement | undefined) ?? this.host.querySelector('.rejilla button');
+    const aterrizar = despegar(pulsado?.querySelector('img'), id);
+    cambio();
+    afterNextRender(aterrizar, { injector: this.injector });
   }
 
   protected async buscarTag(e: Event, tag: string): Promise<void> {

@@ -11,6 +11,8 @@ const K_MAPA = 150;
 const K_CONTRA = 600;
 // Combinar bien importa mucho menos que contrarrestar: hacen falta más partidas para creérselo.
 const K_JUNTO = 5000;
+/** Quien casi nadie usa en un mapa no sube a la lista solo por hacer counter a los rivales: habrá un motivo. */
+const PENA_RARO = 0.2;
 /** La suma de las tres partes exagera un poco la ventaja; con esto un 55 % estimado gana el 55 % de las veces. */
 const CALIBRADO = 0.92;
 
@@ -202,7 +204,8 @@ export class Motor {
         const riesgo = riesgos.get(b.id)!;
         const aviso = !faltan ? 0 : riesgo > facil ? -1 : riesgo < dificil && faltan >= 2 ? 1 : 0;
         const suma = (xs: { v: number }[]) => xs.reduce((s, x) => s + x.v, 0);
-        const valor = f.valor + suma(contra) + suma(junto) - RIESGO * riesgo * (Math.min(faltan, 2) / 2);
+        const valor =
+          f.valor + suma(contra) + suma(junto) - RIESGO * riesgo * (Math.min(faltan, 2) / 2) - (f.raro ? PENA_RARO : 0);
         return { brawler: b, valor, motivos: this.motivos(f, contra, junto, aviso) };
       })
       .sort((a, b) => this.orden(a, b))
@@ -261,7 +264,7 @@ export class Motor {
       lista.push({ tono: 'mal', texto: `Casi nadie lo usa aquí: ${veces}` });
     } else if (f.victorias !== null && f.partidas >= 30) {
       const pct = (f.victorias * 100).toFixed(1).replace('.', ',');
-      lista.push({ tono: 'dato', texto: `${pct} % en ${Math.round(f.partidas)} partidas` });
+      lista.push({ tono: 'dato', texto: `${pct} % en ${Math.round(f.partidas).toLocaleString('es')} partidas` });
     } else if (f.partidasMapa >= 100) {
       // Con datos del mapa no se dice que un brawler encaja si sus partidas ahí no lo demuestran.
       lista.push({ tono: 'dato', texto: `Pocas partidas aquí: ${Math.round(f.partidas)}` });
@@ -271,7 +274,7 @@ export class Motor {
       lista.push({ tono: 'mal', texto: 'Flojo en este mapa' });
     }
     if (f.baneo !== null && f.baneo >= BANEO_VISIBLE)
-      lista.push({ tono: 'dato', texto: `Se banea el ${Math.round(f.baneo * 100)} % de las veces` });
+      lista.push({ tono: 'dato', texto: `Se banea el ${Math.round(f.baneo * 100)} %` });
     if (f.mundial) {
       const { picks, bans, parte } = f.mundial;
       const veces = [picks ? plural(picks, 'pick') : '', bans ? plural(bans, 'baneo') : ''].filter(Boolean).join(' y ');
@@ -390,4 +393,5 @@ export class Motor {
 const confianza = (partidas: number) => partidas / (partidas + 150);
 const mezcla = (sin: number, con: number, c: number) => sin + (con - sin) * c;
 
-const aNota = (valor: number, escala: number) => Math.round(50 + 50 * Math.tanh(valor / escala));
+// Por debajo de 50 la escala es más ancha: la mayoría queda ahí y, si no, casi todos sacarían un 5.
+const aNota = (valor: number, escala: number) => Math.round(50 + 50 * Math.tanh(valor / (valor < 0 ? escala * 2.5 : escala)));

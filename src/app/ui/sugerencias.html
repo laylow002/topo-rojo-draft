@@ -11,13 +11,13 @@
     @if (draft.terminado()) {
       <p>Toca un hueco del tablero para cambiar un pick, o vacía el draft para empezar otro.</p>
     } @else {
-      <ol class="destacados">
+      <ol class="destacados" [reordena]="destacados()">
         @for (r of destacados(); track r.brawler.id) {
-          <li>
-            <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
+          <li [attr.data-id]="r.brawler.id">
+            <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id, $event)" (contextmenu)="banear($event, r.brawler.id)">
               <img [src]="retrato(r.brawler.id)" alt="" width="112" height="112" (error)="reserva($event)">
               <strong>{{ r.brawler.name }}</strong>
-              <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
+              <span [class]="($first ? 'aro ' : 'nota ') + tono(r.nota)" [style.--p]="r.nota ?? 0">{{ r.nota ?? '–' }}</span>
               <span class="motivos">
                 @for (m of r.motivos; track m.texto) {
                   <span [class]="m.tono">{{ m.texto }}</span>
@@ -46,13 +46,13 @@
           (input)="busqueda.set($any($event.target).value)"
         >
       </form>
-      <div class="segmentos" role="group" aria-label="Ordenar brawlers">
+      <div class="segmentos" role="group" aria-label="Ordenar brawlers" [deslizante]="draft.ordenLista()">
         <span>Ordenar por</span>
         @for (o of ordenes; track o[0]) {
           <button type="button" [attr.aria-pressed]="draft.ordenLista() === o[0]" (click)="draft.ordenLista.set(o[0])">{{ o[1] }}</button>
         }
       </div>
-      <div class="fichas">
+      <div class="fichas" [deslizante]="clase()">
         <button type="button" [attr.aria-pressed]="clase() === null" (click)="clase.set(null)">Todos</button>
         @for (c of clases; track c[0]) {
           <button type="button" [attr.aria-pressed]="clase() === c[0]" (click)="clase.set(clase() === c[0] ? null : c[0])">{{ c[1] }}</button>
@@ -84,7 +84,7 @@
       <ul class="rejilla">
         @for (r of g.lista; track r.brawler.id) {
           <li>
-            <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
+            <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id, $event)" (contextmenu)="banear($event, r.brawler.id)">
               <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">
               <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
               <span class="nombre">{{ r.brawler.name }}</span>
