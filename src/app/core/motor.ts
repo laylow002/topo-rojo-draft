@@ -2,22 +2,26 @@ import { clave, duelo, encaje, pareja, perfil, Perfil } from './rasgos';
 import { Brawler, Mapa, Motivo, Par, Recomendacion, Stats } from './tipos';
 
 // Partidas "imaginarias" que sostienen cada estimación: cuanto más altas, más datos hacen falta para moverla.
-const K_GLOBAL = 200;
-const K_MODO = 150;
-const K_MAPA = 120;
-const K_PAR = 500;
+// Medidas en 27.791 partidas reales, separando la diferencia de verdad entre brawlers de la suerte.
+const K_GLOBAL = 900;
+const K_MODO = 600;
+// Aquí la estadística pediría unas 800, pero entonces se recomendaría a quien pierde en ese mapa: el porcentaje que se
+// enseña tiene que notarse en la nota.
+const K_MAPA = 300;
+const K_PAR = 600;
 
-// Pesos ajustados con partidas reales: predicen el resultado en un mapa sin mirar ese mapa.
-const PESO_GLOBAL = 0.8;
-const PESO_MODO = 0.6;
-const PESO_POPULARIDAD = 0.05;
+// Que los buenos jugadores lo elijan también predice victorias. Pesos ajustados sin mirar el mapa que se predice.
+const PESO_USO_MAPA = 0.055;
+const PESO_USO_GENERAL = 0.025;
+/** Cada partida tiene 6 huecos para unos 111 brawlers. */
+const USO_MEDIO = 0.054;
 /** Lo que queda de las parejas y counters a mano cuando ya hay partidas reales. */
 const PESO_MANUAL = 0.15;
 
 /** Uso mínimo en un mapa (parte de las partidas) para fiarse del todo de un brawler. */
 const USO_FIABLE = 0.03;
 /** Lo que pierde un brawler que nadie elige en el mapa: con menos del 0,5 % de uso ganan el 45 %. */
-const CASTIGO_SIN_USO = 0.2;
+const CASTIGO_SIN_USO = 0.12;
 
 /** Peso de los counters que el rival aún puede elegir. */
 const RIESGO = 0.45;
@@ -51,6 +55,8 @@ export class Motor {
   private juegos = 0;
   /** Peso de lo escrito a mano en parejas y counters: 1 sin datos, PESO_MANUAL con muchos. */
   private readonly manual: number;
+  /** Ventaja que vale unos 88 puntos. Con datos es menor: las diferencias reales entre brawlers son pequeñas. */
+  private readonly escala: number;
   private readonly porMapa = new Map<string, { games: number; b: Map<number, Par> }>();
   private readonly fuerzas = new Map<string, Map<number, Fuerza>>();
   private readonly duelos = new Map<number, number>();
@@ -76,7 +82,9 @@ export class Motor {
         for (const tabla of [this.global, modo, mapa.b]) tabla.set(+id, sumar(tabla.get(+id), par));
       }
     }
-    this.manual = 1 - (1 - PESO_MANUAL) * (this.juegos / (this.juegos + 2000));
+    const datos = this.juegos / (this.juegos + 2000);
+    this.manual = mezcla(1, PESO_MANUAL, datos);
+    this.escala = mezcla(0.45, 0.2, datos);
   }
 
   partidas(mapa: Mapa): number {
@@ -147,7 +155,7 @@ export class Motor {
         return { brawler: b, valor, motivos: this.motivos(f, contra, junto, aviso) };
       })
       .sort((a, b) => b.valor - a.valor)
-      .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor) }));
+      .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor, this.escala) }));
   }
 
   /** Baneos: brawlers fuertes en el mapa y que el rival elegiría. Banear a quien nadie usa es tirar el baneo. */
@@ -160,7 +168,7 @@ export class Motor {
         return { brawler: b, valor: f.valor * peso, motivos: this.motivos(f, [], [], 0) };
       })
       .sort((a, b) => b.valor - a.valor)
-      .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor) }));
+      .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor, this.escala) }));
   }
 
   /** Media de los cinco peores counters que el rival aún puede sacar. */
@@ -196,6 +204,7 @@ export class Motor {
       lista.push({ tono: 'dato', texto: `${pct} % en ${Math.round(f.partidas)} partidas` });
     } else if (f.partidasMapa >= 100) {
       // Con datos del mapa no se dice que un brawler encaja si sus partidas ahí no lo demuestran.
+      lista.push({ tono: 'dato', texto: `Pocas partidas aquí: ${Math.round(f.partidas)}` });
     } else if (f.valor >= 0.07) {
       lista.push({ tono: 'bien', texto: 'Encaja en el mapa' });
     } else if (f.valor <= -0.07) {
@@ -243,21 +252,22 @@ export class Motor {
     const manual = encaje(this.perfiles.get(id)!, mapa.name, mapa.mode);
     // Que lo elijan aquí más o menos que en el resto de mapas dice más que cualquier regla a mano.
     const juegosFuera = this.juegos - n;
+    const usoFuera = juegosFuera > 0 ? (fuera[0] + 3) / juegosFuera : USO_MEDIO;
+    const usoMapa = n > 0 && juegosFuera > 0 ? Math.log((g + 3) / n / usoFuera) : 0;
     const popularidad =
-      n > 0 && juegosFuera > 0 ? Math.log((g + 3) / n / ((fuera[0] + 3) / juegosFuera)) : 0;
-    const previo =
-      global * mezcla(1, PESO_GLOBAL, c) +
-      modo * mezcla(1, PESO_MODO, c) +
-      manual * (1 - c) +
-      c * PESO_POPULARIDAD * Math.max(-2, Math.min(2, popularidad));
+      PESO_USO_MAPA * Math.max(-2, Math.min(2, usoMapa)) +
+      PESO_USO_GENERAL * Math.log((usoFuera + 0.01) / (USO_MEDIO + 0.01));
+    const previo = global + modo + manual * (1 - c) + popularidad * c;
     const medido = logit(media(par, sigmoide(previo), K_MAPA));
 
     // Con pocas partidas en el mapa, el uso se apoya en el del modo.
     const usoModo = resto[0] / Math.max(1, (this.juegosModo.get(mapa.mode) ?? 0) - n);
     const usoEstimado = (g + 60 * usoModo) / (n + 60);
+    // Una buena nota hay que ganársela en el mapa: con 8 partidas vale la mitad y con 100, casi entera.
+    const probado = 1 - c * (8 / (g + 8));
     const falta = c * Math.max(0, 1 - usoEstimado / USO_FIABLE);
     return {
-      valor: (medido > 0 ? medido * (1 - falta) : medido) - CASTIGO_SIN_USO * falta,
+      valor: (medido > 0 ? medido * (1 - falta) * probado : medido) - CASTIGO_SIN_USO * falta,
       partidas: g,
       victorias: par && g > 0 ? par[1] / g : null,
       uso: n > 0 ? g / n : 0,
@@ -278,4 +288,4 @@ export class Motor {
 const confianza = (partidas: number) => partidas / (partidas + 150);
 const mezcla = (sin: number, con: number, c: number) => sin + (con - sin) * c;
 
-const aNota = (valor: number) => Math.round(50 + 50 * Math.tanh(valor / 0.45));
+const aNota = (valor: number, escala: number) => Math.round(50 + 50 * Math.tanh(valor / escala));

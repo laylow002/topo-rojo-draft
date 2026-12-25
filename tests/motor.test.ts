@@ -52,9 +52,18 @@ describe('con estadísticas', () => {
   it('los datos mandan cuando hay muchas partidas y apenas pesan con pocas', () => {
     const con = (g: number, w: number) =>
       new Motor(brawlers, stats({ maps: [{ ...m, games: g * 2, b: { [id('Bull')]: [g, w] } }] })).fuerza(id('Bull'), m);
-    expect(con(5000, 3000).valor).toBeCloseTo(Math.log(0.6 / 0.4), 1);
+    expect(con(20000, 12000).valor).toBeCloseTo(Math.log(0.6 / 0.4), 1);
     const base = new Motor(brawlers).fuerza(id('Bull'), m).valor;
     expect(Math.abs(con(3, 3).valor - base)).toBeLessThan(0.15);
+  });
+
+  it('una racha de pocas partidas no pone a nadie el primero', () => {
+    // El caso real de Charlie en Maestro: 82 % en 11 partidas frente a brawlers probados cientos de veces.
+    const b = { [id('Charlie')]: [11, 9], [id('Mina')]: [186, 112], [id('Brock')]: [183, 97] } as Record<string, [number, number]>;
+    const motor = new Motor(brawlers, stats({ maps: [{ ...m, games: 353, b }, { ...mapa('Dry Season'), games: 377, b: {} }] }));
+    const lista = motor.recomendar(m, [], [], brawlers);
+    expect(puesto(lista, 'Mina')).toBeLessThan(puesto(lista, 'Charlie'));
+    expect(puesto(lista, 'Brock')).toBeLessThan(puesto(lista, 'Charlie'));
   });
 
   it('no recomienda en un mapa a quien solo gana en otros modos', () => {
