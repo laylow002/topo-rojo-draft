@@ -75,7 +75,10 @@ export class Datos {
     try {
       const [catalogo, stats] = await Promise.all([
         this.json<Catalogo>('data/catalogo.json'),
-        this.json<Stats>('datos/stats.json').catch(() => null),
+        // El navegador puede guardar un 404 de antes de la primera recogida: si falla, se pide sin caché.
+        this.json<Stats>('datos/stats.json')
+          .catch(() => this.json<Stats>('datos/stats.json', 'reload'))
+          .catch(() => null),
       ]);
       if (stats?.v === 1) this.stats.set(stats);
       this.catalogo.set(catalogo);
@@ -84,8 +87,8 @@ export class Datos {
     }
   }
 
-  private async json<T>(url: string): Promise<T> {
-    const res = await fetch(url);
+  private async json<T>(url: string, cache: RequestCache = 'default'): Promise<T> {
+    const res = await fetch(url, { cache });
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
     return res.json();
   }
