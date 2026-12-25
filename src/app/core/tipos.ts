@@ -30,21 +30,41 @@ export interface Stats {
   games: number;
   minRank: number;
   brawlers: Record<string, string>;
-  maps: (Mapa & { games: number; b: Record<string, Par> })[];
+  maps: (Mapa & {
+    games: number;
+    b: Record<string, Par>;
+    /** Enfrentamientos con baneos conocidos, y en cuántos se baneó cada brawler. */
+    sets?: number;
+    bans?: Record<string, number>;
+  })[];
   /** "a-b" con a < b: victorias jugando juntos. */
   syn: Record<string, Par>;
   /** "a-b" con a < b: victorias de a contra b. */
   vs: Record<string, Par>;
 }
 
+/** Lo que eligen los profesionales. Sale de brawlstats.org, que lo lee de la retransmisión oficial y de la API. */
+export interface Pro {
+  v: number;
+  fuente: string;
+  mundial: {
+    fecha: string;
+    sets: number;
+    /** b: [picks, victorias, baneos] por brawler. */
+    maps: { name: string; mode: string; sets: number; b: Record<string, [number, number, number]> }[];
+  };
+  /** Partidas de entrenamiento entre equipos profesionales en las que aparece cada brawler. */
+  entrenamientos: { fecha: string; partidas: number; b: Record<string, number> };
+}
+
 export interface Motivo {
-  tono: 'bien' | 'mal' | 'dato';
+  tono: 'bien' | 'mal' | 'dato' | 'pro';
   texto: string;
 }
 
 export interface Recomendacion {
   brawler: Brawler;
-  /** 0-100; 50 es un pick neutro. */
-  nota: number;
+  /** 0-100; 50 es un pick neutro. Null si el brawler no se recomienda nunca. */
+  nota: number | null;
   motivos: Motivo[];
 }

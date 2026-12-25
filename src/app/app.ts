@@ -1,7 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
 import { Datos, nombreRango } from './core/datos';
+import { Draft } from './core/draft';
 import { Tablero } from './ui/tablero';
 import { Sugerencias } from './ui/sugerencias';
+
+/** Tiempo mínimo entre comprobaciones de versión y datos. */
+const REVISAR_CADA = 10 * 60_000;
 
 @Component({
   selector: 'app-root',
@@ -10,6 +14,7 @@ import { Sugerencias } from './ui/sugerencias';
 })
 export class App {
   protected readonly datos = inject(Datos);
+  private readonly draft = inject(Draft);
 
   protected readonly fuente = computed(() => {
     const s = this.datos.stats();
@@ -21,5 +26,13 @@ export class App {
 
   constructor() {
     void this.datos.cargar();
+    // Una pestaña abierta desde hace días se pone al día al volver a ella, pero nunca a mitad de un draft.
+    let revisado = Date.now();
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden || !this.draft.vacio() || Date.now() - revisado < REVISAR_CADA) return;
+      revisado = Date.now();
+      if (await this.datos.hayVersionNueva()) location.reload();
+      else await this.datos.cargar();
+    });
   }
 }

@@ -17,7 +17,7 @@
             <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
               <img [src]="retrato(r.brawler.id)" alt="" width="112" height="112" (error)="reserva($event)">
               <strong>{{ r.brawler.name }}</strong>
-              <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
+              <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
               <span class="motivos">
                 @for (m of r.motivos; track m.texto) {
                   <span [class]="m.tono">{{ m.texto }}</span>
@@ -86,7 +86,7 @@
           <li>
             <button type="button" [attr.data-rar]="r.brawler.rar" (click)="usar(r.brawler.id)" (contextmenu)="banear($event, r.brawler.id)">
               <img [src]="retrato(r.brawler.id)" alt="" width="84" height="84" loading="lazy" (error)="reserva($event)">
-              <span class="nota" [class]="tono(r.nota)">{{ r.nota }}</span>
+              <span class="nota" [class]="tono(r.nota)">{{ r.nota ?? '–' }}</span>
               <span class="nombre">{{ r.brawler.name }}</span>
             </button>
           </li>

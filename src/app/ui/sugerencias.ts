@@ -88,7 +88,8 @@ export class Sugerencias {
       .catch(() => {});
   }
 
-  protected tono(nota: number): string {
+  protected tono(nota: number | null): string {
+    if (nota === null) return 'sin-nota';
     return nota >= 60 ? 'alta' : nota <= 42 ? 'baja' : 'media';
   }
 

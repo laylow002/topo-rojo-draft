@@ -1,7 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { Motor } from './motor';
 import { clave } from './rasgos';
-import { Brawler, Catalogo, Mapa, Stats } from './tipos';
+import { Brawler, Catalogo, Mapa, Pro, Stats } from './tipos';
 
 /** Con menos partidas, un mapa no entra en la lista por datos. */
 const MIN_PARTIDAS_MAPA = 30;
@@ -37,6 +37,7 @@ const titulo = (s: string) => s.toLowerCase().replace(/(^|[\s&.-])(\p{L})/gu, (_
 export class Datos {
   private readonly catalogo = signal<Catalogo | null>(null);
   readonly stats = signal<Stats | null>(null);
+  private readonly pro = signal<Pro | null>(null);
   readonly error = signal(false);
   readonly listo = computed(() => this.catalogo() !== null);
 
@@ -68,22 +69,37 @@ export class Datos {
     return jugados.length >= 6 ? jugados.sort((a, b) => a.name.localeCompare(b.name)) : catalogo;
   });
 
-  readonly motor = computed(() => new Motor(this.brawlers(), this.stats()));
+  readonly motor = computed(() => new Motor(this.brawlers(), this.stats(), this.pro()));
 
   async cargar(): Promise<void> {
     this.error.set(false);
     try {
-      const [catalogo, stats] = await Promise.all([
+      const [catalogo, stats, pro] = await Promise.all([
         this.json<Catalogo>('data/catalogo.json'),
-        // El navegador puede guardar un 404 de antes de la primera recogida: si falla, se pide sin caché.
-        this.json<Stats>('datos/stats.json')
-          .catch(() => this.json<Stats>('datos/stats.json', 'reload'))
-          .catch(() => null),
+        // Se comprueba siempre si hay datos más nuevos: el navegador puede tener guardados los de otra recogida.
+        this.json<Stats>('datos/stats.json', 'no-cache').catch(() => null),
+        this.json<Pro>('data/pro.json').catch(() => null),
       ]);
+      this.pro.set(pro);
       if (stats?.v === 1) this.stats.set(stats);
       this.catalogo.set(catalogo);
     } catch {
       this.error.set(true);
+    }
+  }
+
+  /** True si se ha publicado una versión de la web distinta de la que está abierta. */
+  async hayVersionNueva(): Promise<boolean> {
+    const guion = (html: ParentNode) => html.querySelector('script[src*="main-"]')?.getAttribute('src');
+    const actual = guion(document);
+    if (!actual) return false;
+    try {
+      const res = await fetch('/', { cache: 'no-store' });
+      if (!res.ok) return false;
+      const nuevo = guion(new DOMParser().parseFromString(await res.text(), 'text/html'));
+      return !!nuevo && nuevo !== actual;
+    } catch {
+      return false;
     }
   }
 

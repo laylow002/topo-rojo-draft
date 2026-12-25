@@ -1,5 +1,5 @@
 import { clave, duelo, encaje, pareja, perfil, Perfil } from './rasgos';
-import { Brawler, Mapa, Motivo, Par, Recomendacion, Stats } from './tipos';
+import { Brawler, Mapa, Motivo, Par, Pro, Recomendacion, Stats } from './tipos';
 
 // Partidas "imaginarias" que sostienen cada estimación: cuanto más altas, más datos hacen falta para moverla.
 // Medidas en 27.791 partidas reales, separando la diferencia de verdad entre brawlers de la suerte.
@@ -7,7 +7,7 @@ const K_GLOBAL = 900;
 const K_MODO = 600;
 // Aquí la estadística pediría unas 800, pero entonces se recomendaría a quien pierde en ese mapa: el porcentaje que se
 // enseña tiene que notarse en la nota.
-const K_MAPA = 300;
+const K_MAPA = 150;
 const K_PAR = 600;
 
 // Que los buenos jugadores lo elijan también predice victorias. Pesos ajustados sin mirar el mapa que se predice.
@@ -23,6 +23,20 @@ const USO_FIABLE = 0.03;
 /** Lo que pierde un brawler que nadie elige en el mapa: con menos del 0,5 % de uso ganan el 45 %. */
 const CASTIGO_SIN_USO = 0.12;
 
+/** Cuánto sube un baneo recomendado cuando los buenos jugadores también lo banean en ese mapa. */
+const PESO_BANEO = 0.08;
+/** Desde este porcentaje de baneos se enseña el dato. */
+const BANEO_VISIBLE = 0.1;
+
+/** Brawlers que no se recomiendan nunca: sus números en Ranked salen inflados por tramposos. */
+const EXCLUIDOS = new Set(['bea']);
+
+/** Cuánto suma que los profesionales lo elijan o lo baneen más de lo normal, en el Mundial y en sus entrenamientos. */
+const PESO_MUNDIAL = 0.03;
+const PESO_ENTRENAMIENTO = 0.03;
+/** En cada set del Mundial salen unos 11,5 brawlers de 111 entre picks y baneos. */
+const PRESENCIA_MEDIA = 0.104;
+
 /** Peso de los counters que el rival aún puede elegir. */
 const RIESGO = 0.45;
 
@@ -30,6 +44,8 @@ const logit = (p: number) => Math.log(p / (1 - p));
 const sigmoide = (x: number) => 1 / (1 + Math.exp(-x));
 const media = (par: Par | undefined, previo: number, k: number) =>
   ((par?.[1] ?? 0) + k * previo) / ((par?.[0] ?? 0) + k);
+
+const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? '' : 's'}`;
 
 const sumar = (a: Par | undefined, b: Par): Par => [(a?.[0] ?? 0) + b[0], (a?.[1] ?? 0) + b[1]];
 const restar = (a: Par | undefined, b: Par | undefined): Par => [(a?.[0] ?? 0) - (b?.[0] ?? 0), (a?.[1] ?? 0) - (b?.[1] ?? 0)];
@@ -43,9 +59,26 @@ export interface Fuerza {
   /** Parte de las partidas del mapa en las que aparece. */
   uso: number;
   partidasMapa: number;
+  /** Parte de los drafts del mapa en los que lo banean; null si aún no hay datos. */
+  baneo: number | null;
+  /** Sets del Mundial en los que lo eligieron o banearon: en este mapa y en total. */
+  mundial: { picks: number; bans: number; sets: number; parte: number } | null;
   /** Hay partidas de sobra en el mapa y casi nadie lo elige. */
   raro: boolean;
 }
+
+interface DatosMapa {
+  games: number;
+  b: Map<number, Par>;
+  sets: number;
+  bans: Map<number, number>;
+}
+
+/** Con pocos drafts, el porcentaje de baneos se acerca a la media: 6 baneos entre unos 111 brawlers. */
+const tasaBaneo = (m: DatosMapa, id: number) => ((m.bans.get(id) ?? 0) + 20 * USO_MEDIO) / (m.sets + 20);
+/** A quien banean la mitad de las veces solo se le puede elegir en la otra mitad: su uso real es el doble. */
+const partidasLibres = (m: DatosMapa, id: number) =>
+  (m.b.get(id)?.[0] ?? 0) / (m.sets ? Math.max(0.2, 1 - tasaBaneo(m, id)) : 1);
 
 export class Motor {
   private readonly perfiles = new Map<number, Perfil>();
@@ -57,7 +90,10 @@ export class Motor {
   private readonly manual: number;
   /** Ventaja que vale unos 88 puntos. Con datos es menor: las diferencias reales entre brawlers son pequeñas. */
   private readonly escala: number;
-  private readonly porMapa = new Map<string, { games: number; b: Map<number, Par> }>();
+  private readonly porMapa = new Map<string, DatosMapa>();
+  /** Partidas de cada brawler sumando las que habría jugado si no lo banearan. */
+  private readonly librePorBrawler = new Map<number, number>();
+  private readonly excluidos = new Set<number>();
   private readonly fuerzas = new Map<string, Map<number, Fuerza>>();
   private readonly duelos = new Map<number, number>();
   private readonly nombres: Map<number, string>;
@@ -65,7 +101,9 @@ export class Motor {
   constructor(
     readonly brawlers: Brawler[],
     private readonly stats: Stats | null = null,
+    private readonly pro: Pro | null = null,
   ) {
+    for (const b of brawlers) if (EXCLUIDOS.has(clave(b.name))) this.excluidos.add(b.id);
     this.nombres = new Map(brawlers.map((b) => [b.id, b.name]));
     for (const b of brawlers) this.perfiles.set(b.id, perfil(b.name, b.cls));
     for (const m of stats?.maps ?? []) {
@@ -73,15 +111,20 @@ export class Motor {
       this.porModo.set(m.mode, modo);
       // La API reparte a veces un mismo mapa en varios identificadores.
       const k = this.claveMapa(m);
-      const mapa = this.porMapa.get(k) ?? { games: 0, b: new Map<number, Par>() };
+      const mapa = this.porMapa.get(k) ?? { games: 0, b: new Map<number, Par>(), sets: 0, bans: new Map<number, number>() };
       this.porMapa.set(k, mapa);
       mapa.games += m.games;
       this.juegos += m.games;
       this.juegosModo.set(m.mode, (this.juegosModo.get(m.mode) ?? 0) + m.games);
       for (const [id, par] of Object.entries(m.b)) {
+        if (this.excluidos.has(+id)) continue;
         for (const tabla of [this.global, modo, mapa.b]) tabla.set(+id, sumar(tabla.get(+id), par));
       }
+      mapa.sets += m.sets ?? 0;
+      for (const [id, veces] of Object.entries(m.bans ?? {})) mapa.bans.set(+id, (mapa.bans.get(+id) ?? 0) + veces);
     }
+    for (const m of this.porMapa.values())
+      for (const id of m.b.keys()) this.librePorBrawler.set(id, (this.librePorBrawler.get(id) ?? 0) + partidasLibres(m, id));
     const datos = this.juegos / (this.juegos + 2000);
     this.manual = mezcla(1, PESO_MANUAL, datos);
     this.escala = mezcla(0.45, 0.2, datos);
@@ -98,7 +141,7 @@ export class Motor {
       tabla = new Map(this.brawlers.map((b) => [b.id, this.calcularFuerza(b.id, mapa)]));
       this.fuerzas.set(k, tabla);
     }
-    return tabla.get(id) ?? { valor: 0, partidas: 0, victorias: null, uso: 0, partidasMapa: 0, raro: false };
+    return tabla.get(id) ?? { valor: 0, partidas: 0, victorias: null, uso: 0, partidasMapa: 0, baneo: null, mundial: null, raro: false };
   }
 
   /** Ventaja de `a` contra `b`, sin contar lo buenos que son por separado. */
@@ -109,17 +152,21 @@ export class Motor {
     let v = this.duelos.get(k);
     if (v === undefined) {
       const base = this.manual * duelo(this.perfiles.get(a)!, this.perfiles.get(b)!);
-      v = this.mezclar(this.stats?.vs[`${a}-${b}`], this.base(a) - this.base(b), base);
+      v = this.mezclar(this.fiable(a, b) ? this.stats?.vs[`${a}-${b}`] : undefined, this.base(a) - this.base(b), base);
       this.duelos.set(k, v);
     }
     return v;
+  }
+
+  private fiable(a: number, b: number): boolean {
+    return !this.excluidos.has(a) && !this.excluidos.has(b);
   }
 
   /** Ventaja extra de jugar juntos. */
   junto(a: number, b: number): number {
     const base = this.manual * pareja(this.perfiles.get(a)!, this.perfiles.get(b)!);
     const k = a < b ? `${a}-${b}` : `${b}-${a}`;
-    return this.mezclar(this.stats?.syn[k], this.base(a) + this.base(b), base);
+    return this.mezclar(this.fiable(a, b) ? this.stats?.syn[k] : undefined, this.base(a) + this.base(b), base);
   }
 
   /** Probabilidad estimada de que `mios` gane a `suyos`. */
@@ -136,7 +183,7 @@ export class Motor {
   /** Mejores picks para el equipo `mios`, de mejor a peor. */
   recomendar(mapa: Mapa, mios: number[], suyos: number[], disponibles: Brawler[]): Recomendacion[] {
     const faltan = 3 - suyos.length;
-    const amenazas = disponibles.map((e) => ({ id: e.id, extra: Math.max(0, this.fuerza(e.id, mapa).valor) / 2 }));
+    const amenazas = disponibles.filter((e) => !this.excluidos.has(e.id)).map((e) => ({ id: e.id, extra: Math.max(0, this.fuerza(e.id, mapa).valor) / 2 }));
     const riesgos = new Map(disponibles.map((b) => [b.id, faltan ? this.riesgo(b.id, amenazas) : 0]));
     // Solo se avisa del 10 % más fácil y más difícil de counterear entre los que quedan.
     const orden = [...riesgos.values()].sort((a, b) => a - b);
@@ -154,8 +201,16 @@ export class Motor {
         const valor = f.valor + suma(contra) + suma(junto) - RIESGO * riesgo * (Math.min(faltan, 2) / 2);
         return { brawler: b, valor, motivos: this.motivos(f, contra, junto, aviso) };
       })
-      .sort((a, b) => b.valor - a.valor)
-      .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor, this.escala) }));
+      .sort((a, b) => this.orden(a, b))
+      .map((r) => this.puntuar(r));
+  }
+
+  private orden(a: { brawler: Brawler; valor: number }, b: { brawler: Brawler; valor: number }): number {
+    return +this.excluidos.has(a.brawler.id) - +this.excluidos.has(b.brawler.id) || b.valor - a.valor;
+  }
+
+  private puntuar({ brawler, valor, motivos }: { brawler: Brawler; valor: number; motivos: Motivo[] }): Recomendacion {
+    return { brawler, motivos, nota: this.excluidos.has(brawler.id) ? null : aNota(valor, this.escala) };
   }
 
   /** Baneos: brawlers fuertes en el mapa y que el rival elegiría. Banear a quien nadie usa es tirar el baneo. */
@@ -165,10 +220,11 @@ export class Motor {
         const f = this.fuerza(b.id, mapa);
         const c = confianza(f.partidasMapa);
         const peso = f.valor > 0 ? 1 - c + c * ((2 * f.uso) / (f.uso + 0.1)) : 1;
-        return { brawler: b, valor: f.valor * peso, motivos: this.motivos(f, [], [], 0) };
+        const consenso = f.baneo === null ? 0 : PESO_BANEO * Math.log((f.baneo + 0.01) / (USO_MEDIO + 0.01));
+        return { brawler: b, valor: f.valor * peso + consenso, motivos: this.motivos(f, [], [], 0) };
       })
-      .sort((a, b) => b.valor - a.valor)
-      .map(({ brawler, valor, motivos }) => ({ brawler, motivos, nota: aNota(valor, this.escala) }));
+      .sort((a, b) => this.orden(a, b))
+      .map((r) => this.puntuar(r));
   }
 
   /** Media de los cinco peores counters que el rival aún puede sacar. */
@@ -210,6 +266,14 @@ export class Motor {
     } else if (f.valor <= -0.07) {
       lista.push({ tono: 'mal', texto: 'Flojo en este mapa' });
     }
+    if (f.baneo !== null && f.baneo >= BANEO_VISIBLE)
+      lista.push({ tono: 'dato', texto: `Se banea el ${Math.round(f.baneo * 100)} % de las veces` });
+    if (f.mundial) {
+      const { picks, bans, parte } = f.mundial;
+      const veces = [picks ? plural(picks, 'pick') : '', bans ? plural(bans, 'baneo') : ''].filter(Boolean).join(' y ');
+      if (picks + bans >= 2) lista.push({ tono: 'pro', texto: `Mundial, aquí: ${veces}` });
+      else if (parte >= 0.2) lista.push({ tono: 'pro', texto: `Mundial: sale en el ${Math.round(parte * 100)} % de los sets` });
+    }
     const nombres = (xs: { id: number; v: number }[], ok: (v: number) => boolean) =>
       xs.filter((x) => ok(x.v)).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map((x) => this.nombre(x.id)).join(' y ');
     const gana = nombres(contra, (v) => v >= 0.04);
@@ -238,6 +302,33 @@ export class Motor {
     return logit(media(this.global.get(id), 0.5, K_GLOBAL));
   }
 
+  /** Lo que lo eligen o banean los profesionales, con el mapa apoyado en el modo y el modo en todo el torneo. */
+  private profesional(id: number, mapa: Mapa): { valor: number; mundial: Fuerza['mundial'] } {
+    if (!this.pro || this.excluidos.has(id)) return { valor: 0, mundial: null };
+    const total = { picks: 0, bans: 0, sets: 0 };
+    const modo = { ...total };
+    const aqui = { ...total };
+    for (const m of this.pro.mundial.maps) {
+      const [picks, , bans] = m.b[id] ?? [0, 0, 0];
+      const mismo = m.mode === mapa.mode && clave(m.name) === clave(mapa.name);
+      for (const t of [total, ...(m.mode === mapa.mode ? [modo] : []), ...(mismo ? [aqui] : [])]) {
+        t.picks += picks;
+        t.bans += bans;
+        t.sets += m.sets;
+      }
+    }
+    const tasa = (t: typeof total, previo: number, k: number) => (t.picks + t.bans + k * previo) / (t.sets + k);
+    const presencia = tasa(aqui, tasa(modo, tasa(total, PRESENCIA_MEDIA, 6), 10), 8);
+    const { b, partidas } = this.pro.entrenamientos;
+    const uso = (b[id] ?? 0) / Math.max(1, partidas);
+    // Solo suma: hay brawlers que salieron después del Mundial o que allí no se podían usar.
+    const extra = (x: number) => Math.log(Math.max(1, x));
+    return {
+      valor: PESO_MUNDIAL * extra(presencia / PRESENCIA_MEDIA) + PESO_ENTRENAMIENTO * extra(uso / USO_MEDIO),
+      mundial: { ...aqui, parte: Math.min(1, (total.picks + total.bans) / Math.max(1, total.sets)) },
+    };
+  }
+
   private calcularFuerza(id: number, mapa: Mapa): Fuerza {
     const datos = this.porMapa.get(this.claveMapa(mapa));
     const n = datos?.games ?? 0;
@@ -252,26 +343,33 @@ export class Motor {
     const manual = encaje(this.perfiles.get(id)!, mapa.name, mapa.mode);
     // Que lo elijan aquí más o menos que en el resto de mapas dice más que cualquier regla a mano.
     const juegosFuera = this.juegos - n;
-    const usoFuera = juegosFuera > 0 ? (fuera[0] + 3) / juegosFuera : USO_MEDIO;
-    const usoMapa = n > 0 && juegosFuera > 0 ? Math.log((g + 3) / n / usoFuera) : 0;
+    const libres = datos ? partidasLibres(datos, id) : 0;
+    const libresFuera = (this.librePorBrawler.get(id) ?? 0) - libres;
+    const usoFuera = juegosFuera > 0 ? (libresFuera + 3) / juegosFuera : USO_MEDIO;
+    const usoMapa = n > 0 && juegosFuera > 0 ? Math.log((libres + 3) / n / usoFuera) : 0;
     const popularidad =
       PESO_USO_MAPA * Math.max(-2, Math.min(2, usoMapa)) +
       PESO_USO_GENERAL * Math.log((usoFuera + 0.01) / (USO_MEDIO + 0.01));
-    const previo = global + modo + manual * (1 - c) + popularidad * c;
+    const pro = this.profesional(id, mapa);
+    const previo = global + modo + manual * (1 - c) + popularidad * c + pro.valor;
     const medido = logit(media(par, sigmoide(previo), K_MAPA));
 
     // Con pocas partidas en el mapa, el uso se apoya en el del modo.
     const usoModo = resto[0] / Math.max(1, (this.juegosModo.get(mapa.mode) ?? 0) - n);
-    const usoEstimado = (g + 60 * usoModo) / (n + 60);
+    const usoEstimado = (libres + 60 * usoModo) / (n + 60);
     // Una buena nota hay que ganársela en el mapa: con 8 partidas vale la mitad y con 100, casi entera.
     const probado = 1 - c * (8 / (g + 8));
-    const falta = c * Math.max(0, 1 - usoEstimado / USO_FIABLE);
+    // Que lo baneen también demuestra que es bueno ahí, aunque apenas llegue a jugarse.
+    const baneo = datos?.sets ? tasaBaneo(datos, id) : null;
+    const falta = c * Math.max(0, 1 - (usoEstimado + Math.max(0, (baneo ?? 0) - USO_MEDIO)) / USO_FIABLE);
     return {
       valor: (medido > 0 ? medido * (1 - falta) * probado : medido) - CASTIGO_SIN_USO * falta,
       partidas: g,
       victorias: par && g > 0 ? par[1] / g : null,
-      uso: n > 0 ? g / n : 0,
+      uso: n > 0 ? libres / n : 0,
       partidasMapa: n,
+      baneo,
+      mundial: pro.mundial,
       raro: falta > 0.4,
     };
   }

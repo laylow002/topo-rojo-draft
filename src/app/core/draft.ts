@@ -91,6 +91,7 @@ export class Draft {
     return e.elegido ?? this.orden().find((h) => e[h.lado][h.i] === null) ?? null;
   });
 
+  readonly vacio = computed(() => this.fase() === 'bans' && this.fuera().size === 0);
   readonly terminado = computed(() => this.fase() === 'picks' && this.activo() === null);
 
   readonly fuera = computed(() => {

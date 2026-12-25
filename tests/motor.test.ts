@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import catalogo from '../public/data/catalogo.json';
+import profesionales from '../public/data/pro.json';
 import { Motor } from '../src/app/core/motor';
 import { clave, perfil } from '../src/app/core/rasgos';
-import { Mapa, Stats } from '../src/app/core/tipos';
+import { Mapa, Pro, Stats } from '../src/app/core/tipos';
 
 const { brawlers, maps } = catalogo;
+const pro = profesionales as unknown as Pro;
 const id = (n: string) => brawlers.find((b) => b.name === n)!.id;
 const mapa = (n: string) => maps.find((m) => m.name === n)! as Mapa;
 const puesto = (lista: { brawler: { name: string } }[], n: string) => lista.findIndex((r) => r.brawler.name === n);
@@ -55,6 +57,46 @@ describe('con estadísticas', () => {
     expect(con(20000, 12000).valor).toBeCloseTo(Math.log(0.6 / 0.4), 1);
     const base = new Motor(brawlers).fuerza(id('Bull'), m).valor;
     expect(Math.abs(con(3, 3).valor - base)).toBeLessThan(0.15);
+  });
+
+  it('recomienda banear a quien banean los buenos jugadores y no lo da por poco usado', () => {
+    const [edgar, brock, bibi] = [id('Edgar'), id('Brock'), id('Bibi')];
+    const b = { [edgar]: [8, 5], [brock]: [180, 92] } as Record<string, [number, number]>;
+    const con = new Motor(brawlers, stats({ maps: [{ ...m, games: 1000, b, sets: 400, bans: { [edgar]: 240, [brock]: 20 } }] }));
+    const lista = con.banear(m, brawlers);
+    expect(lista[0].brawler.id).toBe(edgar);
+    expect(lista[0].motivos.map((x) => x.texto)).toContain('Se banea el 57 % de las veces');
+    expect(con.fuerza(edgar, m).raro).toBe(false);
+    expect(con.fuerza(bibi, m).raro).toBe(true);
+    // Sin baneos en los datos, todo sigue funcionando como antes.
+    const sin = new Motor(brawlers, stats({ maps: [{ ...m, games: 1000, b }] }));
+    expect(sin.fuerza(edgar, m).baneo).toBeNull();
+    expect(sin.fuerza(edgar, m).raro).toBe(true);
+  });
+
+  it('Bea nunca se recomienda, pero sigue en la lista para poder marcarla', () => {
+    const bea = id('Bea');
+    const con = new Motor(brawlers, stats({ maps: [{ ...m, games: 1000, b: { [bea]: [300, 250] }, sets: 400, bans: { [bea]: 300 } }] }));
+    for (const lista of [con.recomendar(m, [], [], brawlers), con.banear(m, brawlers)]) {
+      expect(lista.at(-1)).toMatchObject({ brawler: { id: bea }, nota: null });
+      expect(lista.filter((r) => r.nota === null)).toHaveLength(1);
+    }
+  });
+
+  it('lo que eligen y banean los profesionales sube la nota y se explica', () => {
+    const mina = id('Mina');
+    const con = new Motor(brawlers, null, pro);
+    const sin = new Motor(brawlers);
+    expect(con.fuerza(mina, m).valor).toBeGreaterThan(sin.fuerza(mina, m).valor);
+    // Quien no salió en el Mundial no baja: puede ser más nuevo que el torneo.
+    expect(con.fuerza(id('Thunder Frogs'), m).valor).toBeGreaterThanOrEqual(sin.fuerza(id('Thunder Frogs'), m).valor);
+    const motivos = con.recomendar(m, [], [], brawlers).find((r) => r.brawler.id === mina)!.motivos;
+    expect(motivos.some((x) => x.tono === 'pro')).toBe(true);
+    expect(pro.mundial.maps.reduce((s, x) => s + x.sets, 0)).toBe(pro.mundial.sets);
+    for (const x of pro.mundial.maps) {
+      const total = Object.values(x.b).reduce((s, [p]) => s + p, 0);
+      expect(total).toBe(6 * x.sets);
+    }
   });
 
   it('una racha de pocas partidas no pone a nadie el primero', () => {

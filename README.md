@@ -27,6 +27,7 @@ actividad; si pasa, se reactivan desde la pestaña Actions.
 | [API oficial de Brawl Stars](https://developer.brawlstars.com) | Partidas de Ranked, clasificaciones y perfiles | Sí |
 | [Proxy de RoyaleAPI](https://docs.royaleapi.com/proxy.html) | Llamar a la API oficial sin IP fija | No |
 | [BrawlAPI](https://brawlapi.com) | Lista de brawlers y mapas | No |
+| [brawlstats.org](https://brawlstats.org/en/wf) | Picks y baneos de los 91 sets del Mundial 2026 y uso en los entrenamientos de los equipos profesionales. Es una copia fija, en `public/data/pro.json` | No |
 | CDN de [Brawlify](https://brawlify.com) | Retratos y planos, guardados en WebP en `public/img` | No |
 
 ## Cómo se calcula la nota
@@ -39,8 +40,15 @@ días, para seguir los cambios de meta. Solo cuentan partidas de Ranked en las q
 (`MIN_RANK`), y en cada recogida un jugador cuenta como mucho 4 partidas con el mismo brawler (`TOPE_JUGADOR`): así unos
 pocos especialistas no inflan a su favorito. Si se cambia alguno de los dos, la recogida empieza de cero.
 
-Un brawler que casi nadie elige en un mapa no se recomienda ahí, aunque gane mucho en otros modos. La API no dice qué se
-banea, así que uno que se banee casi siempre también parecerá poco usado.
+Un brawler que casi nadie elige ni banea en un mapa no se recomienda ahí, aunque gane mucho en otros modos. Los baneos
+recomendados combinan su fuerza en el mapa con cuántas veces lo banean de verdad (`bannedBrawler` en la API oficial, un
+baneo por jugador y contado una vez por enfrentamiento).
+
+Lo que eligen y banean los profesionales suma un poco, sobre todo en los mapas que se jugaron en el Mundial. Nunca resta,
+porque hay brawlers que salieron después.
+
+Bea no se recomienda ni cuenta en los datos: sus números en Ranked salen inflados por tramposos. Se puede marcar igual si
+la elige el rival. La lista está en `EXCLUIDOS`, en `motor.ts`.
 
 - `src/app/core/motor.ts`: el cálculo.
 - `src/app/core/rasgos.ts`: el modelo base. Aquí se ajusta un brawler o un mapa.
